@@ -75,6 +75,7 @@ class _AutocompleteOptionsLocationState
           radius: Radius.circular(8),
           // Rounded edges for the scroll bar
           child: ListView.builder(
+            controller: _scrollController,
             padding: EdgeInsets.zero,
             itemCount: widget.options.length,
             physics: ClampingScrollPhysics(),

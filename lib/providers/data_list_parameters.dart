@@ -221,7 +221,7 @@ class SubaccountParameterProvider with ChangeNotifier {
     String extractionKey,
   ) async {
     try {
-      ApiService apiService = ApiService(AppConstant.RECOMMENDATION_ENGINE_V2);
+      ApiService apiService = ApiService(AppConstant.RECOMMENDATION_ENGINE);
 
       var body = {
         "location_id": locationId,

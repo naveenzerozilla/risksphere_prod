@@ -329,14 +329,15 @@ class LocationListProvider extends ChangeNotifier {
   }) async {
     var typography = CustomTypography(context);
     try {
-      // Check if api is already working
-      if (isLoading || isNextPageLoading) return;
-      // dont call api is next page does not exist
-      if (!locationListNextPageExists) return;
-      if (locationListPageToken == null && locationListNextPageExists) {
-        locationList = [];
+      if (page == 0) {
         isLoading = true;
+        isNextPageLoading = false;
+        locationListPageToken = null;
+        locationListNextPageExists = true;
+        locationList = [];
       } else {
+        if (isLoading || isNextPageLoading) return;
+        if (!locationListNextPageExists) return;
         isNextPageLoading = true;
       }
 
@@ -360,14 +361,14 @@ class LocationListProvider extends ChangeNotifier {
 
       log(body);
       var url = Uri.parse(AppConstant.GET_SOV_LIST +
-          "/$selectedAccountId/subaccount/$selectedSubAccountId/sov/$selectedSovId/location?pagetoken=$locationListPageToken&direction=$direction&pageSize=$pageSize");
+          "/$selectedAccountId/subaccount/$selectedSubAccountId/sov/$selectedSovId/location?pagetoken=${locationListPageToken ?? ''}&direction=$direction&pageSize=$pageSize");
       log(url.toString());
 
       var response = await http.get(
         url,
         headers: headers,
         //body: body,
-      );
+      ).timeout(const Duration(seconds: 15));
       log(response.body);
       print(response.statusCode);
 
@@ -379,6 +380,11 @@ class LocationListProvider extends ChangeNotifier {
         totalPages = locationListModel.totalPages ?? 1;
         summaryList = locationListModel.summaryList ?? [];
         mainSovRating = locationListModel.mainSovRating ?? 0.0;
+        locationListPageToken = jsonResponse["pageToken"];
+        if (jsonResponse.containsKey("nextPageExists")) {
+          locationListNextPageExists = jsonResponse["nextPageExists"] ?? false;
+        }
+
         if (page == 0) {
           locationList = locationListModel.results ?? [];
         } else {
@@ -391,29 +397,31 @@ class LocationListProvider extends ChangeNotifier {
         print(json.decode(response.body)["error"]);
         throw Exception('Failed to load data1');
       }
-      isLoading = false;
-      isNextPageLoading = false;
     } on BackendException catch (e, stackTrace) {
-      isLoading = false;
-      isNextPageLoading = false;
       print(stackTrace);
       print(e.message);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          e.message,
-          style: typography.Body1,
-        ),
-      ));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            e.message,
+            style: typography.Body1,
+          ),
+        ));
+      }
     } catch (e, stackTrace) {
+      print(stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            e.toString(),
+            style: typography.Body1,
+          ),
+        ));
+      }
+    } finally {
       isLoading = false;
       isNextPageLoading = false;
-      print(stackTrace);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          e.toString(),
-          style: typography.Body1,
-        ),
-      ));
+      notifyListeners();
     }
   }
 
@@ -436,12 +444,20 @@ class LocationListProvider extends ChangeNotifier {
         // If the rating filter is not set to 5, set certifiedLocationHits to 0 and skip fetching
         certifiedLocationHits = 0;
         certifiedLocationList = [];
+        isLoading = false;
+        isNextPageLoading = false;
         notifyListeners();
         return;
       }
       if (page == 0) {
         isLoading = true;
+        isNextPageLoading = false;
+        certifiedLocationListPageToken = null;
+        certifiedLocationListNextPageExists = true;
+        certifiedLocationList = [];
       } else {
+        if (isLoading || isNextPageLoading) return;
+        if (!certifiedLocationListNextPageExists) return;
         isNextPageLoading = true;
       }
 
@@ -482,7 +498,7 @@ class LocationListProvider extends ChangeNotifier {
         url,
         headers: headers,
         body: body,
-      );
+      ).timeout(const Duration(seconds: 15));
       print(response.body);
       print(response.statusCode);
 
@@ -496,6 +512,11 @@ class LocationListProvider extends ChangeNotifier {
         certifiedLocationHits = locationListModel.totalHits ?? 0;
         totalPages = locationListModel.totalPages ?? 1;
         summaryList = locationListModel.summaryList ?? [];
+        certifiedLocationListPageToken = jsonResponse["pageToken"];
+        if (jsonResponse.containsKey("nextPageExists")) {
+          certifiedLocationListNextPageExists = jsonResponse["nextPageExists"] ?? false;
+        }
+
         if (page == 0) {
           certifiedLocationList = locationListModel.results ?? [];
         } else {
@@ -508,29 +529,31 @@ class LocationListProvider extends ChangeNotifier {
         print(json.decode(response.body)["error"]);
         throw Exception('Failed to load data2');
       }
-      isLoading = false;
-      isNextPageLoading = false;
     } on BackendException catch (e, stackTrace) {
-      isLoading = false;
-      isNextPageLoading = false;
       print(stackTrace);
       print(e.message);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          e.message,
-          style: typography.Body1,
-        ),
-      ));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            e.message,
+            style: typography.Body1,
+          ),
+        ));
+      }
     } catch (e, stackTrace) {
+      print(stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            e.toString(),
+            style: typography.Body1,
+          ),
+        ));
+      }
+    } finally {
       isLoading = false;
       isNextPageLoading = false;
-      print(stackTrace);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          e.toString(),
-          style: typography.Body1,
-        ),
-      ));
+      notifyListeners();
     }
   }
 

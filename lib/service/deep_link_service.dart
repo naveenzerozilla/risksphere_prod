@@ -249,19 +249,22 @@ class DeepLinkService {
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final uri = await _appLinks.getInitialLink();
-      if (uri != null && uri.host == 'app.risksphere.ai') {
+      if (uri != null) {
         _routeFromDeepLink(uri);
       }
     });
 
     _appLinks.uriLinkStream.listen((uri) {
-      if (uri.host == 'app.risksphere.ai') {
-        _routeFromDeepLink(uri);
-      }
+      _routeFromDeepLink(uri);
     });
   }
 
   static void _routeFromDeepLink(Uri uri) async {
+    // Ignore Firebase Auth callbacks which use custom schemes on iOS
+    if (uri.scheme.contains('googleusercontent') || uri.scheme.contains('app-1-') || uri.host.contains('firebaseapp.com')) {
+      return;
+    }
+
     final user = FirebaseAuth.instance.currentUser;
     final context = navigatorKey.currentContext;
     if (context == null) return;

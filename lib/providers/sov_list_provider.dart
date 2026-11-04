@@ -18,6 +18,7 @@ import 'package:path/path.dart' as path;
 import '../models/transfer_autocomplete_model.dart';
 import '../service/firestore_service.dart';
 import '../service/language_service.dart';
+import '../service/shared_preference_service.dart';
 import '../utils/common_headers.dart';
 
 SovListModel parseSovList(Map<String, dynamic> json) {
@@ -40,6 +41,42 @@ UserListModel parseUserList(Map<String, dynamic> jsonData) {
 class SOVListProvider extends ChangeNotifier {
   List<SovItem> monitoringSovList = [];
   List<SovItem> monitoringFilterList = [];
+
+  String? _monitoringPageToken;
+  String? get monitoringPageToken => _monitoringPageToken;
+  set monitoringPageToken(String? value) {
+    _monitoringPageToken = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
+  }
+
+  bool _monitoringNextPageExists = true;
+  bool get monitoringNextPageExists => _monitoringNextPageExists;
+  set monitoringNextPageExists(bool value) {
+    _monitoringNextPageExists = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
+  }
+
+  int _monitoringPage = 1;
+  int get monitoringPage => _monitoringPage;
+  set monitoringPage(int value) {
+    _monitoringPage = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
+  }
+
+  void clearMonitoringSovList() {
+    monitoringSovList.clear();
+    monitoringFilterList.clear();
+    _monitoringPageToken = null;
+    _monitoringPage = 1;
+    _monitoringNextPageExists = true;
+    notifyListeners();
+  }
 
   bool _isLoading = false;
   bool isRequestSent = false;
@@ -292,23 +329,19 @@ class SOVListProvider extends ChangeNotifier {
     });
   }
 
-  int _page = 0;
-
-  int get page => _page;
-
-  set page(int value) {
-    _page = value;
+  String? _pageToken;
+  String? get pageToken => _pageToken;
+  set pageToken(String? value) {
+    _pageToken = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
   }
 
-  int _totalPages = 1;
-
-  int get totalPages => _totalPages;
-
-  set totalPages(int value) {
-    _totalPages = value;
+  bool _nextPageExists = true;
+  bool get nextPageExists => _nextPageExists;
+  set nextPageExists(bool value) {
+    _nextPageExists = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
@@ -353,6 +386,17 @@ class SOVListProvider extends ChangeNotifier {
 
   set earthquakeMonitoringLocations(int value) {
     _earthquakeMonitoringLocations = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
+  }
+
+  int _wildfireMonitoringLocations = 0;
+
+  int get wildfireMonitoringLocations => _wildfireMonitoringLocations;
+
+  set wildfireMonitoringLocations(int value) {
+    _wildfireMonitoringLocations = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
@@ -471,8 +515,14 @@ class SOVListProvider extends ChangeNotifier {
       String url = '?page=$page&pageSize=$pageSize&type=$type';
 
       if (searchQuery.isNotEmpty) {
-        url += '&search=$searchQuery';
+        url += '&search=${Uri.encodeQueryComponent(searchQuery)}';
       }
+
+
+      debugPrint('FETCHING MONITORING SOV URL: $url');
+      // if (searchQuery.isNotEmpty) {
+      //   url += '&search=$searchQuery';
+      // }
 
       var response = await apiService.get(url);
 
@@ -494,16 +544,18 @@ class SOVListProvider extends ChangeNotifier {
   Future<void> fetchSovList(
     BuildContext context,
     String searchQuery,
-    int page,
-    int pageSize,
     String? type,
+    {bool isRefresh = false,
+    int pageSize = 5}
   ) async {
-    if (isLoading || isNextPageLoading) return;
+    if (isLoading || isNextPageLoading || (!isRefresh && !_nextPageExists)) return;
 
     try {
-      if (page == 1) {
+      if (isRefresh) {
         isLoading = true;
         filtersovlist = [];
+        _pageToken = null;
+        _nextPageExists = true;
       } else {
         isNextPageLoading = true;
       }
@@ -512,7 +564,10 @@ class SOVListProvider extends ChangeNotifier {
 
       final apiService = ApiService(AppConstant.GET_SOV_LIST_BY_SOV);
 
-      String url = '?page=$page&pageSize=$pageSize&type=$type';
+      String url = '?pageSize=$pageSize&direction=forward&type=$type';
+      if (_pageToken != null) {
+        url += '&pageToken=$_pageToken';
+      }
       if (searchQuery.isNotEmpty) {
         url += '&search=$searchQuery';
       }
@@ -526,10 +581,11 @@ class SOVListProvider extends ChangeNotifier {
       showOverallScore = sovListModel.settings?.overAllScore ?? true;
 
       sovHits = sovListModel.totalRecords ?? 0;
-      totalPages = (sovHits / pageSize).ceil();
+      _pageToken = response['pageToken'];
+      _nextPageExists = response['nextPageExists'] ?? false;
       sovCounterList = sovListModel.totalCountHeader!;
 
-      if (page == 1) {
+      if (isRefresh) {
         sovList = sovListModel.result ?? [];
       } else {
         addToSovList(sovListModel.result ?? []);
@@ -557,39 +613,99 @@ class SOVListProvider extends ChangeNotifier {
   Future<void> fetchMonitoringSovList(
     BuildContext context,
     String searchQuery,
-    int page,
-    int pageSize,
     String? type,
     String? monitoringID,
+    {bool isRefresh = false,
+    int pageSize = 20,
+      String? eventType,
+    }
   ) async {
-    if (isLoading || isNextPageLoading) return;
+    final canFetchMore = isRefresh || _monitoringNextPageExists || _nextPageExists;
+    if (isLoading || isNextPageLoading || !canFetchMore) return;
 
     try {
-      if (page == 1) {
+      if (isRefresh) {
         isLoading = true;
+        _monitoringPage = 1;
+        _monitoringPageToken = null;
+        _pageToken = null;
+        _monitoringNextPageExists = true;
+        _nextPageExists = true;
       } else {
         isNextPageLoading = true;
+        _monitoringPage++;
       }
 
       notifyListeners();
 
-      final apiService = ApiService(AppConstant.GET_EVENET_SOV_LIST_BY_SOV);
-
-      String url = "/$monitoringID?page=$page&pageSize=$pageSize";
-
-      if (searchQuery.isNotEmpty) {
-        url += '&search=$searchQuery';
+      if (monitoringID == null || monitoringID.isEmpty) {
+        monitoringID = await SharedPreferenceService.getDefaultMonitoringSov();
       }
 
-      final response = await apiService.get(url);
+      final apiService = ApiService(AppConstant.GET_EVENET_SOV_LIST_BY_SOV);
 
-      debugPrint("RAW RESPONSE: $response");
+      String url = "";
+      if (monitoringID != null && monitoringID.isNotEmpty) {
+        url = "/$monitoringID?pageSize=$pageSize&direction=forward";
+      } else {
+        url = "?pageSize=$pageSize&direction=forward";
+      }
 
-      final SovListModel model = SovListModel.fromJson(response);
+      // Cursor-based and Page-based pagination parameter support
+      final tokenToUse = isRefresh ? null : (_monitoringPageToken ?? _pageToken);
+      if (tokenToUse != null && tokenToUse.isNotEmpty) {
+        final encodedToken = Uri.encodeQueryComponent(tokenToUse);
+        url += '&pageToken=$encodedToken&cursor=$encodedToken';
+      } else if (!isRefresh) {
+        if (_monitoringPage > 1) {
+          url += '&page=$_monitoringPage';
+        }
+        if (monitoringSovList.isNotEmpty) {
+          final lastItem = monitoringSovList.last;
+          final lastId = lastItem.id ?? lastItem.eventId;
+          if (lastId != null && lastId.isNotEmpty) {
+            final encodedId = Uri.encodeQueryComponent(lastId);
+            url += '&pageToken=$encodedId&cursor=$encodedId&last_id=$encodedId';
+          }
+        }
+      }
 
-      final List<SovItem> newList = model.events ?? [];
+      if (searchQuery.isNotEmpty) {
+        url += '&search=${Uri.encodeQueryComponent(searchQuery)}';
+      }
+
+// Event type filter
+      if (eventType != null &&
+          eventType.isNotEmpty &&
+          eventType.toLowerCase() != 'all') {
+        url += '&type=${Uri.encodeQueryComponent(eventType)}&event_type=${Uri.encodeQueryComponent(eventType)}';
+      }
+
+      debugPrint('FETCHING MONITORING SOV URL: $url');
+      debugPrint("FETCHING MONITORING SOV URL: $url");
+      final dynamic response = await apiService.get(url);
+
+      debugPrint("RAW MONITORING SOV RESPONSE: $response");
+
+      final SovListModel model = SovListModel.fromJson(
+          response is Map<String, dynamic> ? response : {});
+
+      List<SovItem> newList = model.events ?? [];
+      if (newList.isEmpty && response is Map<String, dynamic>) {
+        final rawList = response['events'] ??
+            response['data']?['events'] ??
+            response['result'] ??
+            response['results'];
+        if (rawList is List) {
+          newList = rawList
+              .whereType<Map<String, dynamic>>()
+              .map((e) => SovItem.fromJson(e))
+              .toList();
+        }
+      }
 
       debugPrint("PARSED EVENTS COUNT: ${newList.length}");
+
       /// SAFE AGGREGATION COUNTS PARSING
       if (model.aggregationCounts != null) {
         // Convert to int safely
@@ -600,46 +716,143 @@ class SOVListProvider extends ChangeNotifier {
             model.aggregationCounts!.hurricaneMonitoringLocations);
         earthquakeMonitoringLocations = _safeIntParse(
             model.aggregationCounts!.earthquakeMonitoringLocations);
+        wildfireMonitoringLocations = _safeIntParse(
+            model.aggregationCounts!.wildfireMonitoringLocations);
 
         debugPrint(
             "Total Events: $totalEvent | Total Impact Locations: $totalImpactLocation");
       } else {
-        debugPrint("⚠ aggregationCounts is null - setting defaults");
+        debugPrint("aggregationCounts is null - setting defaults");
         totalEvent = 0;
         totalImpactLocation = 0;
       }
 
-      if (page == 1) {
+      int addedCount = 0;
+      if (isRefresh) {
         monitoringSovList = newList;
+        addedCount = newList.length;
       } else {
-        final existingIds = monitoringSovList.map((e) => e.id).toSet();
-        final uniqueList =
-            newList.where((e) => !existingIds.contains(e.id)).toList();
+        final existingIds = monitoringSovList
+            .map((e) => (e.id ?? e.eventId ?? ''))
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        final uniqueList = newList.where((e) {
+          final id = e.id ?? e.eventId ?? '';
+          return id.isEmpty || !existingIds.contains(id);
+        }).toList();
         monitoringSovList.addAll(uniqueList);
+        addedCount = uniqueList.length;
       }
 
       /// sync filtered list
       monitoringFilterList = List.from(monitoringSovList);
 
-      /// pagination
-      if (newList.length < pageSize) {
-        totalPages = page;
-      } else {
-        totalPages = page + 1;
+      /// Extract pagination cursor / pageToken safely
+      String? nextToken;
+      if (response is Map<String, dynamic>) {
+        final rawToken = response['pageToken'] ??
+            response['nextPageToken'] ??
+            response['next_page_token'] ??
+            response['cursor'] ??
+            response['nextCursor'] ??
+            response['next_cursor'] ??
+            response['pagination']?['pageToken'] ??
+            response['pagination']?['nextPageToken'] ??
+            response['pagination']?['cursor'] ??
+            response['pagination']?['nextCursor'] ??
+            response['meta']?['pageToken'] ??
+            response['meta']?['nextPageToken'] ??
+            response['meta']?['cursor'] ??
+            response['data']?['pageToken'] ??
+            response['data']?['nextPageToken'] ??
+            response['data']?['cursor'] ??
+            response['data']?['nextCursor'];
+
+        if (rawToken != null) {
+          final tokenStr = rawToken.toString().trim();
+          if (tokenStr.isNotEmpty && tokenStr.toLowerCase() != 'null') {
+            nextToken = tokenStr;
+          }
+        }
       }
+
+      /// Determine if next page exists
+      bool hasMore = false;
+      if (response is Map<String, dynamic>) {
+        final rawHasMore = response['nextPageExists'] ??
+            response['next_page_exists'] ??
+            response['hasMore'] ??
+            response['has_more'] ??
+            response['hasNext'] ??
+            response['hasNextPage'] ??
+            response['has_next'] ??
+            response['pagination']?['nextPageExists'] ??
+            response['pagination']?['hasMore'] ??
+            response['meta']?['nextPageExists'] ??
+            response['meta']?['hasMore'] ??
+            response['data']?['nextPageExists'] ??
+            response['data']?['hasMore'];
+
+        if (rawHasMore != null) {
+          if (rawHasMore is bool) {
+            hasMore = rawHasMore;
+          } else if (rawHasMore is String) {
+            hasMore = rawHasMore.toLowerCase() == 'true';
+          } else if (rawHasMore is num) {
+            hasMore = rawHasMore > 0;
+          }
+        } else {
+          // If no explicit boolean from backend:
+          // More items exist if:
+          // 1. We got an explicit nextToken, OR
+          // 2. We received a full page of items (newList.length >= pageSize)
+          hasMore = (nextToken != null && nextToken.isNotEmpty) ||
+              (newList.length >= pageSize);
+        }
+      }
+
+      // If backend explicitly returned a nextToken, more data definitely exists
+      if (nextToken != null && nextToken.isNotEmpty) {
+        hasMore = true;
+      }
+
+      // Stop conditions:
+      // 1. If server returned 0 new items
+      if (newList.isEmpty || (!isRefresh && addedCount == 0)) {
+        hasMore = false;
+        nextToken = null;
+        if (!isRefresh && _monitoringPage > 1) {
+          _monitoringPage--;
+        }
+      }
+
+      // 2. If server returned fewer items than requested AND no nextToken exists
+      if (newList.length < pageSize && (nextToken == null || nextToken.isEmpty)) {
+        hasMore = false;
+        nextToken = null;
+      }
+
+      _monitoringPageToken = nextToken;
+      _pageToken = nextToken;
+      _monitoringNextPageExists = hasMore;
+      _nextPageExists = hasMore;
 
       /// meta listener
       for (var item in newList) {
-        if (item.id != null) {
-          listenToSovMeta(item.id!);
+        final id = item.id ?? item.eventId;
+        if (id != null && id.isNotEmpty) {
+          listenToSovMeta(id);
         }
       }
 
       debugPrint(
-          "Page: $page | New: ${newList.length} | Total: ${monitoringSovList.length}");
+          "New: ${newList.length} | Added: $addedCount | Total: ${monitoringSovList.length} | hasMore: $hasMore | page: $_monitoringPage | nextToken: $nextToken");
     } catch (e, stack) {
-      debugPrint('❌ fetchMonitoringSovList error: $e');
-      debugPrint('❌ Stack: $stack');
+      debugPrint(' fetchMonitoringSovList error: $e');
+      debugPrint(' Stack: $stack');
+      if (!isRefresh && _monitoringPage > 1) {
+        _monitoringPage--;
+      }
     } finally {
       isLoading = false;
       isNextPageLoading = false;
@@ -663,17 +876,19 @@ class SOVListProvider extends ChangeNotifier {
   Future<void> fetchvendorList(
     BuildContext context,
     String query,
-    int page,
-    int pageSize,
     String? type,
+    {bool isRefresh = false,
+    int pageSize = 10}
   ) async {
-    if (isLoading || isNextPageLoading) return;
+    if (isLoading || isNextPageLoading || (!isRefresh && !_nextPageExists)) return;
 
     try {
-      if (page == 1) {
+      if (isRefresh) {
         isLoading = true;
         allVendorList.clear();
         filteredAutoCompleteList1.clear();
+        _pageToken = null;
+        _nextPageExists = true;
       } else {
         isNextPageLoading = true;
       }
@@ -686,7 +901,17 @@ class SOVListProvider extends ChangeNotifier {
             : AppConstant.GET_VENDOR_HAZARD,
       );
 
-      final response = await apiService.get(query);
+      String url = query;
+      if (url.contains('?')) {
+        url += '&pageSize=$pageSize&direction=forward';
+      } else {
+        url += '?pageSize=$pageSize&direction=forward';
+      }
+      if (_pageToken != null) {
+        url += '&pageToken=$_pageToken';
+      }
+
+      final response = await apiService.get(url);
 
       final SovListModel sovListModel = await compute(parseSovList, response);
 
@@ -703,8 +928,8 @@ class SOVListProvider extends ChangeNotifier {
       // filteredAutoCompleteList2 = List.from(allVendorList);
 
       /// Pagination tracking
-      this.page = page;
-      // totalPages = sovListModel.totalPages ?? totalPages;
+      _pageToken = response['pageToken'];
+      _nextPageExists = response['nextPageExists'] ?? false;
 
       /// Listen to meta updates
       for (final item in results) {
@@ -765,16 +990,17 @@ class SOVListProvider extends ChangeNotifier {
   Future<void> fetchUserList(
     BuildContext context,
     String query,
-    int page,
-    int pageSize,
     String? type,
+    {bool isRefresh = false,
+    int pageSize = 10}
   ) async {
-    if (isLoading || isNextPageLoading || !hasMoreData) return;
+    if (isLoading || isNextPageLoading || (!isRefresh && !_nextPageExists)) return;
 
     try {
-      if (page == 1) {
+      if (isRefresh) {
         isLoading = true;
-        hasMoreData = true; // reset
+        _pageToken = null;
+        _nextPageExists = true;
         allUserList.clear();
         filteredUserList.clear();
       } else {
@@ -786,9 +1012,10 @@ class SOVListProvider extends ChangeNotifier {
       final apiService = ApiService(AppConstant.Fetch_USER_LIST);
 
       final queryParams = {
-        "search": query,
-        "page": page.toString(),
+        if (query.isNotEmpty) "search": query,
+        "direction": "forward",
         "pageSize": pageSize.toString(),
+        if (_pageToken != null) "pageToken": _pageToken!,
         if (selectedUserType != "All") "user_type": selectedUserType,
         if (selectedRole != "All") "role": selectedRole,
         if (selectedStatus != "All")
@@ -805,11 +1032,11 @@ class SOVListProvider extends ChangeNotifier {
       final List<UserResult> results = userListModel.result ?? [];
 
       if (results.isEmpty) {
-        hasMoreData = false;
+        _nextPageExists = false;
         return;
       }
 
-      if (page == 1) {
+      if (isRefresh) {
         allUserList = results;
       } else {
         allUserList.addAll(results);
@@ -820,9 +1047,10 @@ class SOVListProvider extends ChangeNotifier {
 
       applyFilters();
 
-      this.page = page;
+      _pageToken = response['pageToken'];
+      _nextPageExists = response['nextPageExists'] ?? false;
 
-      debugPrint(' Loaded ${results.length} users | Page: $page');
+      debugPrint(' Loaded ${results.length} users');
     } catch (e, stackTrace) {
       debugPrint(' fetchUserList Error: $e');
       debugPrint('$stackTrace');

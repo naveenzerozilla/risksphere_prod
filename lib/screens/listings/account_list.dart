@@ -84,9 +84,8 @@ class _AccountListScreenState extends State<AccountListScreen>
       if (!mounted) return;
       _accountQuery = query;
       var provider = Provider.of<AccountListProvider>(context, listen: false);
-      provider.page = 1;
       provider.forceReload = true;
-      await provider.fetchAccountList(context, _accountQuery, provider.page, 5);
+      await provider.fetchAccountList(context, _accountQuery, isRefresh: true, pageSize: 5);
     });
   }
 
@@ -183,7 +182,7 @@ class _AccountListScreenState extends State<AccountListScreen>
     final accountListProvider =
         Provider.of<AccountListProvider>(context, listen: false);
 
-    accountListProvider.fetchAccountList(context, "", 1, 5);
+    accountListProvider.fetchAccountList(context, "", isRefresh: true, pageSize: 5);
 
     if (mounted) setState(() => _selectedScreen = Screens.accountList);
   }
@@ -1223,8 +1222,8 @@ class _AccountListScreenState extends State<AccountListScreen>
                                                                     .fetchAccountList(
                                                                   context,
                                                                   _accountQuery,
-                                                                  1,
-                                                                  5,
+                                                                  isRefresh: true,
+                                                                  pageSize: 5,
                                                                 );
                                                               } finally {
                                                                 provider.isDuplicateLoading =
@@ -1415,8 +1414,8 @@ class _AccountListScreenState extends State<AccountListScreen>
                                                                             .fetchAccountList(
                                                                           context,
                                                                           _accountQuery,
-                                                                          1,
-                                                                          5,
+                                                                          isRefresh: true,
+                                                                          pageSize: 5,
                                                                         );
 
                                                                         Navigator.pop(
@@ -1767,18 +1766,16 @@ class _AccountListScreenState extends State<AccountListScreen>
         // List of accounts
         Expanded(
           child: Selector<AccountListProvider,
-              Tuple4<bool, bool, int, List<Accounts>>>(
-            selector: (_, provider) => Tuple4(
+              Tuple3<bool, bool, List<Accounts>>>(
+            selector: (_, provider) => Tuple3(
               provider.isLoading,
               provider.isNextPageLoading,
-              provider.page,
               provider.accountList,
             ),
             builder: (context, data, _) {
               final isLoading = data.item1;
               final isNextPageLoading = data.item2;
-              final currentPage = data.item3;
-              final accountList = data.item4;
+              final accountList = data.item3;
 
               if (isLoading && accountList.isEmpty) {
                 return const Center(child: CircularProgressIndicator());
@@ -1807,8 +1804,8 @@ class _AccountListScreenState extends State<AccountListScreen>
                   provider.fetchAccountList(
                     context,
                     provider.lastSearchQuery,
-                    1,
-                    5,
+                    isRefresh: true,
+                    pageSize: 5,
                   );
                 },
                 child: NotificationListener<ScrollNotification>(
@@ -1819,12 +1816,11 @@ class _AccountListScreenState extends State<AccountListScreen>
                       final provider = Provider.of<AccountListProvider>(context,
                           listen: false);
                       if (!provider.isNextPageLoading &&
-                          provider.accountList.length < provider.accountHits) {
+                          provider.nextPageExists) {
                         provider.fetchAccountList(
                           context,
                           _accountQuery,
-                          provider.page + 1,
-                          5,
+                          pageSize: 5,
                         );
                       }
                     }

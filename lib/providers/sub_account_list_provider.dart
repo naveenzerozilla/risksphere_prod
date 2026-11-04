@@ -14,6 +14,8 @@ import '../service/language_service.dart';
 
 class SubAccountListProvider extends ChangeNotifier {
   bool _isLoading = false;
+  int page = 1;
+  int totalPages = 1;
   String? loadingSubAccountId;
 
   bool get isLoading => _isLoading;
@@ -218,23 +220,19 @@ class SubAccountListProvider extends ChangeNotifier {
   }
 
   // Pagination
-  int _page = 1;
-
-  int get page => _page;
-
-  set page(int value) {
-    _page = value;
+  String? _pageToken;
+  String? get pageToken => _pageToken;
+  set pageToken(String? value) {
+    _pageToken = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
   }
 
-  int _totalPages = 1;
-
-  int get totalPages => _totalPages;
-
-  set totalPages(int value) {
-    _totalPages = value;
+  bool _nextPageExists = true;
+  bool get nextPageExists => _nextPageExists;
+  set nextPageExists(bool value) {
+    _nextPageExists = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
@@ -286,7 +284,11 @@ class SubAccountListProvider extends ChangeNotifier {
     var typography = CustomTypography(context);
 
     try {
+      if (page != 1 && !_nextPageExists) return;
+
       if (page == 1) {
+        _pageToken = null;
+        _nextPageExists = true;
         isLoading = true;
       } else {
         isNextPageLoading = true;
@@ -294,7 +296,10 @@ class SubAccountListProvider extends ChangeNotifier {
 
       ApiService apiService = ApiService(AppConstant.GET_SUB_ACCOUNT_LIST +
           "/sub_accounts?account_id=$selectedAccountId");
-      String url = '&page=$page&pageSize=$pageSize';
+      String url = '&pageSize=$pageSize&direction=forward';
+      if (_pageToken != null) {
+        url += '&pageToken=$_pageToken';
+      }
       if (searchQuery.isNotEmpty) {
         url += '&search=$searchQuery';
       }
@@ -308,12 +313,15 @@ class SubAccountListProvider extends ChangeNotifier {
       showOwner = subAccountListModel.settings?.owner ?? true;
       showSovCount = subAccountListModel.settings?.sovCount ?? true;
       totalRecords = subAccountListModel.totalHits ?? 0;
-      totalPages = totalRecords ~/ pageSize;
+      
+      _pageToken = response['pageToken'];
+      _nextPageExists = response['nextPageExists'] ?? false;
+      
       _subaccountName = subAccountListModel
           .settings?.companyGlobalConfiguration!.accountName
           .toString();
 
-      //totalPages = subAccountListModel.totalPages??1;
+      totalPages = (totalRecords / pageSize).ceil();
       if (page == 1) {
         subAccountList = subAccountListModel.results ?? [];
       } else {

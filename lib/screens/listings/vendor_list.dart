@@ -151,15 +151,12 @@ class _VendorListState extends State<VendorList> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<SOVListProvider>();
 
-      provider.page = 1;
-      provider.totalPages = 1;
-
       provider.fetchvendorList(
         context,
         _sovQuery,
-        1,
-        5,
         widget.status,
+        isRefresh: true,
+        pageSize: 5,
       );
     });
 
@@ -243,7 +240,6 @@ class _VendorListState extends State<VendorList> with TickerProviderStateMixin {
     // REQUIRED
     params.add('dateMode=$dateView');
 
-    // 🔥 MUST MATCH WEB
     params.add('corporateSort=all');
     params.add('usersSort=all');
 
@@ -259,7 +255,6 @@ class _VendorListState extends State<VendorList> with TickerProviderStateMixin {
 
     final provider = context.read<SOVListProvider>();
 
-    provider.page = 1;
     // provider.clearVendorList();
 
     final query = buildQuery();
@@ -269,9 +264,9 @@ class _VendorListState extends State<VendorList> with TickerProviderStateMixin {
     await provider.fetchvendorList(
       context,
       query,
-      1,
-      10,
       widget.status,
+      isRefresh: true,
+      pageSize: 10,
     );
   }
 
@@ -685,14 +680,12 @@ class _VendorListState extends State<VendorList> with TickerProviderStateMixin {
       setState(() => _sovQuery = query.trim());
 
       final provider = Provider.of<SOVListProvider>(context, listen: false);
-      provider.page = 1; // Reset to page 1 when searching
-
       await provider.fetchSovList(
         context,
         _sovQuery,
-        1, // Always start from page 1 for new searches
-        5,
         widget.status ?? "my",
+        isRefresh: true, // Always start from page 1 for new searches
+        pageSize: 5,
       );
     });
   }
@@ -857,15 +850,14 @@ class _VendorListState extends State<VendorList> with TickerProviderStateMixin {
 
                       return RefreshIndicator(
                         onRefresh: () async {
-                          sovListProvider.page = 1;
                           await sovListProvider.fetchvendorList(
                             context,
                             // sovListProvider.sovList.first.accountId!,
                             // sovListProvider.sovList.first.subAccountId!,
                             _sovQuery,
-                            1,
-                            7,
                             widget.status,
+                            isRefresh: true,
+                            pageSize: 7,
                           );
                         },
                         child: ListView.builder(

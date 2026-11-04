@@ -866,15 +866,15 @@ class _SovLocationListState extends State<SovLocationList>
                                       return;
                                     }
 
-                                    provider.addSelectedToSOV1(
+                                    provider.addSelectedToSOVMAP(
                                       context,
                                       widget.accountID!,
                                       widget.subAccountID!,
                                       widget.accountName ?? "",
                                       widget.subAccountName ?? "",
                                       _mainTabController,
-                                      ids, // ✅ correct IDs
-                                      // isGlobal: isGlobal, // add this param IF your API supports it
+                                      ids,
+
                                     );
                                   },
                                   child: const Icon(Icons.ballot),
@@ -1945,16 +1945,25 @@ class _SovLocationListState extends State<SovLocationList>
                                                     "Completeness ${entry.key}";
                                               }
 
+                                              double val = 0.0;
+                                              if (selectedMetric ==
+                                                  'Location Count') {
+                                                val = (data.locationsCount ?? 0)
+                                                    .toDouble();
+                                              } else {
+                                                val = (data.totalPdValue ?? 0)
+                                                    .toDouble();
+                                              }
                                               return {
                                                 'label': label,
-                                                'value':
-                                                    data.totalPdValue ?? 0.0,
-                                                'pct': data.pctOfTotal ?? 0.0,
+                                                'value': val,
+                                                'fallback_value':
+                                                    (data.locationsCount ?? 0)
+                                                        .toDouble(),
                                                 'rawKey': entry.key.toString(),
                                               };
                                             }).toList();
 
-                                            // FIXED
                                             double total = chartEntries.fold(
                                               0.0,
                                               (sum, item) =>
@@ -1962,14 +1971,37 @@ class _SovLocationListState extends State<SovLocationList>
                                                   (item['value'] as double),
                                             );
 
-                                            // -----------------------------------------
-                                            // ✅ NEW FIX: remove 0-value slices completely
-                                            // -----------------------------------------
-                                            final filteredEntries = chartEntries
-                                                .where((e) =>
-                                                    (e['pct'] as double) >
-                                                    0.2) // 0.1% threshold
-                                                .toList();
+                                            if (total == 0) {
+                                              for (var e in chartEntries) {
+                                                e['value'] =
+                                                    e['fallback_value']!;
+                                              }
+                                              total = chartEntries.fold(
+                                                0.0,
+                                                (sum, item) =>
+                                                    sum +
+                                                    (item['value'] as double),
+                                              );
+                                            }
+
+                                            final chartEntriesWithPct =
+                                                chartEntries.map((e) {
+                                              double val = e['value'] as double;
+                                              double pct = total > 0
+                                                  ? (val / total) * 100
+                                                  : 0.0;
+                                              return {
+                                                ...e,
+                                                'pct': pct,
+                                              };
+                                            }).toList();
+
+                                            final filteredEntries =
+                                                chartEntriesWithPct
+                                                    .where((e) =>
+                                                        (e['pct'] as double) >
+                                                        0.0) // remove 0 slices
+                                                    .toList();
                                             // -----------------------------------------
 
                                             final sections = filteredEntries
@@ -1986,7 +2018,8 @@ class _SovLocationListState extends State<SovLocationList>
 
                                               final sliceColor =
                                                   _getPieColorByKey(
-                                                      entry.value['rawKey'] ??
+                                                      (entry.value['rawKey']
+                                                              as String?) ??
                                                           "0");
 
                                               final textColor = (sliceColor ==
@@ -2031,8 +2064,8 @@ class _SovLocationListState extends State<SovLocationList>
                                                         MainAxisAlignment
                                                             .spaceBetween,
                                                     children: [
-                                                      const Text(
-                                                        "Weighted Distribution (PD Value)",
+                                                      Text(
+                                                        "Weighted Distribution ($selectedMetric)",
                                                         style: TextStyle(
                                                           color:
                                                               Color(0xFF90CAF9),
@@ -2071,6 +2104,12 @@ class _SovLocationListState extends State<SovLocationList>
                                                                     'PD Value',
                                                                 child: Text(
                                                                     'PD Value'),
+                                                              ),
+                                                              DropdownMenuItem(
+                                                                value:
+                                                                    'Location Count',
+                                                                child: Text(
+                                                                    'Location Count'),
                                                               ),
                                                             ],
                                                             onChanged: (value) {
@@ -2681,7 +2720,7 @@ class _SovLocationListState extends State<SovLocationList>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // const SizedBox(height: 10),
+          const SizedBox(height: 10),
           Expanded(
             child: ListView.builder(
               // physics: const NeverScrollableScrollPhysics(),
@@ -3067,16 +3106,25 @@ class _SovLocationListState extends State<SovLocationList>
                                                     "Completeness ${entry.key}";
                                               }
 
+                                              double val = 0.0;
+                                              if (selectedMetric ==
+                                                  'Location Count') {
+                                                val = (data.locationsCount ?? 0)
+                                                    .toDouble();
+                                              } else {
+                                                val = (data.totalPdValue ?? 0)
+                                                    .toDouble();
+                                              }
                                               return {
                                                 'label': label,
-                                                'value':
-                                                    data.totalPdValue ?? 0.0,
-                                                'pct': data.pctOfTotal ?? 0.0,
+                                                'value': val,
+                                                'fallback_value':
+                                                    (data.locationsCount ?? 0)
+                                                        .toDouble(),
                                                 'rawKey': entry.key.toString(),
                                               };
                                             }).toList();
 
-                                            // FIXED
                                             double total = chartEntries.fold(
                                               0.0,
                                               (sum, item) =>
@@ -3084,14 +3132,37 @@ class _SovLocationListState extends State<SovLocationList>
                                                   (item['value'] as double),
                                             );
 
-                                            // -----------------------------------------
-                                            // ✅ NEW FIX: remove 0-value slices completely
-                                            // -----------------------------------------
-                                            final filteredEntries = chartEntries
-                                                .where((e) =>
-                                                    (e['pct'] as double) >
-                                                    0.2) // 0.1% threshold
-                                                .toList();
+                                            if (total == 0) {
+                                              for (var e in chartEntries) {
+                                                e['value'] =
+                                                    e['fallback_value']!;
+                                              }
+                                              total = chartEntries.fold(
+                                                0.0,
+                                                (sum, item) =>
+                                                    sum +
+                                                    (item['value'] as double),
+                                              );
+                                            }
+
+                                            final chartEntriesWithPct =
+                                                chartEntries.map((e) {
+                                              double val = e['value'] as double;
+                                              double pct = total > 0
+                                                  ? (val / total) * 100
+                                                  : 0.0;
+                                              return {
+                                                ...e,
+                                                'pct': pct,
+                                              };
+                                            }).toList();
+
+                                            final filteredEntries =
+                                                chartEntriesWithPct
+                                                    .where((e) =>
+                                                        (e['pct'] as double) >
+                                                        0.0) // remove 0 slices
+                                                    .toList();
                                             // -----------------------------------------
 
                                             final sections = filteredEntries
@@ -3108,7 +3179,8 @@ class _SovLocationListState extends State<SovLocationList>
 
                                               final sliceColor =
                                                   _getPieColorByKey(
-                                                      entry.value['rawKey'] ??
+                                                      (entry.value['rawKey']
+                                                              as String?) ??
                                                           "0");
 
                                               final textColor = (sliceColor ==
@@ -3153,8 +3225,8 @@ class _SovLocationListState extends State<SovLocationList>
                                                         MainAxisAlignment
                                                             .spaceBetween,
                                                     children: [
-                                                      const Text(
-                                                        "Weighted Distribution (PD Value)",
+                                                      Text(
+                                                        "Weighted Distribution ($selectedMetric)",
                                                         style: TextStyle(
                                                           color:
                                                               Color(0xFF90CAF9),
@@ -3193,6 +3265,12 @@ class _SovLocationListState extends State<SovLocationList>
                                                                     'PD Value',
                                                                 child: Text(
                                                                     'PD Value'),
+                                                              ),
+                                                              DropdownMenuItem(
+                                                                value:
+                                                                    'Location Count',
+                                                                child: Text(
+                                                                    'Location Count'),
                                                               ),
                                                             ],
                                                             onChanged: (value) {

@@ -93,8 +93,7 @@ class UserData {
         acceptedRole!.add(new AcceptedRole.fromJson(v));
       });
     }
-    print('userid: ${json['user_id']}');
-    print('isExternal: ${json['is_external']}');
+
     if(json['is_external'] != null && json['is_external'].runtimeType == bool) {
       isExternal = json['is_external'];
     } else if(json['is_external'] != null && json['is_external'].runtimeType == String) {

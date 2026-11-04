@@ -1,12 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
 
 import '../../models/my_location_list_model.dart';
+import '../../models/sov_list_model.dart';
 import '../../utils/global_imports.dart';
 import 'package:RiskSphere/models/role_model.dart' as roleModel;
 import '../chatbot/chatbot.dart';
 import '../event/event_visualisations.dart';
 import '../payments/purchase_license.dart';
-import 'sov_location_list.dart';
+import '../wildfire/wildfire_screen.dart';
+import '../earthquake/earthquake_screen.dart';
 
 class MontoringSovList extends StatefulWidget {
   final String? status;
@@ -131,46 +133,51 @@ class _MySovListState extends State<MontoringSovList>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<SOVListProvider>();
 
-      provider.page = 1;
-      provider.totalPages = 1;
-
       provider.fetchMonitoringSovList(
         context,
         _sovQuery,
-        1,
-        5,
         widget.status,
         widget.monitoringSovId,
+        isRefresh: true,
+        pageSize: 20,
       );
     });
 
-    _scrollController1.addListener(() {
-      if (!_scrollController1.hasClients) return;
+    _scrollController1.addListener(_onMonitoringScroll);
+  }
 
-      final provider = context.read<SOVListProvider>();
+  void _onMonitoringScroll() {
+    if (!_scrollController1.hasClients) return;
 
-      if (_scrollController1.position.pixels >=
-              _scrollController1.position.maxScrollExtent - 300 &&
-          !provider.isNextPageLoading &&
-          provider.page < provider.totalPages) {
-        provider.page++;
+    final provider = context.read<SOVListProvider>();
 
-        provider.fetchMonitoringSovList(
-          context,
-          _sovQuery,
-          provider.page,
-          5,
-          widget.status,
-          widget.monitoringSovId,
-        );
-      }
-    });
+    final maxScroll = _scrollController1.position.maxScrollExtent;
+    final currentScroll = _scrollController1.position.pixels;
+    final extentAfter = _scrollController1.position.extentAfter;
+
+    if ((extentAfter < 500 ||
+            currentScroll >= maxScroll - 400 ||
+            (maxScroll > 0 && currentScroll >= maxScroll * 0.70)) &&
+        !provider.isNextPageLoading &&
+        !provider.isLoading &&
+        (provider.monitoringNextPageExists || provider.nextPageExists)) {
+      provider.fetchMonitoringSovList(
+        context,
+        _sovQuery,
+        widget.status,
+        widget.monitoringSovId,
+        pageSize: 20,
+        eventType: selectedEventType == 'All' ? null : selectedEventType,
+      );
+    }
   }
 
   MyLocationListProvider? _myLocationProvider;
 
   @override
   void dispose() {
+    _scrollController1.removeListener(_onMonitoringScroll);
+    _scrollController1.dispose();
     _processIndex$.close();
     _refreshTimer?.cancel();
     _refreshTimer?.cancel();
@@ -217,6 +224,163 @@ class _MySovListState extends State<MontoringSovList>
   }
 
   String selectedSov = 'my';
+  String selectedEventType = 'All';
+
+  final List<String> eventTypes = [
+    'All',
+    'Earthquake',
+    'Hurricane',
+    'Wildfire',
+  ];
+
+  Color _getEventTypeColor(String type) {
+    switch (type.toLowerCase()) {
+      case 'wildfire':
+        return const Color(0xFFFF5722);
+      case 'earthquake':
+        return const Color(0xFFF59E0B);
+      case 'hurricane':
+        return const Color(0xFF26C6DA);
+      default:
+        return const Color(0xFF2196F3);
+    }
+  }
+
+  Future<void> _onSelectEventType(String type) async {
+    if (selectedEventType == type) return;
+
+    setState(() {
+      selectedEventType = type;
+    });
+
+    final provider = context.read<SOVListProvider>();
+
+    await provider.fetchMonitoringSovList(
+      context,
+      _sovQuery,
+      widget.status,
+      widget.monitoringSovId,
+      isRefresh: true,
+      pageSize: 20,
+      eventType: type == 'All' ? null : type,
+    );
+  }
+
+  Widget _buildEventTypeFAB(
+      ThemeProvider themeProvider, CustomTypography typography) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 42.0),
+      child: SpeedDial(
+        animatedIcon: AnimatedIcons.menu_close,
+        animatedIconTheme: const IconThemeData(size: 22.0),
+        backgroundColor: AppColors.primaryMain,
+        foregroundColor: themeProvider.getTheme.colorScheme.onPrimary,
+        children: [
+          SpeedDialChild(
+            child: const Icon(Icons.local_fire_department_rounded),
+            backgroundColor: AppColors.primaryMain,
+            foregroundColor: themeProvider.getTheme.colorScheme.onPrimary,
+            label: 'Wildfire',
+            labelStyle: typography.Body1,
+            onTap: () => _onSelectEventType('Wildfire'),
+          ),
+          SpeedDialChild(
+            child: const Icon(Icons.cyclone),
+            backgroundColor: AppColors.primaryMain,
+            foregroundColor: themeProvider.getTheme.colorScheme.onPrimary,
+            label: 'Hurricane',
+            labelStyle: typography.Body1,
+            onTap: () => _onSelectEventType('Hurricane'),
+          ),
+          SpeedDialChild(
+            child: const Icon(Icons.speed),
+            backgroundColor: AppColors.primaryMain,
+            foregroundColor: themeProvider.getTheme.colorScheme.onPrimary,
+            label: 'Earthquake',
+            labelStyle: typography.Body1,
+            onTap: () => _onSelectEventType('Earthquake'),
+          ),
+          SpeedDialChild(
+            child: const Icon(Icons.layers_rounded),
+            backgroundColor: AppColors.primaryMain,
+            foregroundColor: themeProvider.getTheme.colorScheme.onPrimary,
+            label: 'All',
+            labelStyle: typography.Body1,
+            onTap: () => _onSelectEventType('All'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterHeader() {
+    if (selectedEventType == 'All') {
+      return const SizedBox.shrink();
+    }
+    final color = _getEventTypeColor(selectedEventType);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Filter: ',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: color.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      selectedEventType,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      onTap: () => _onSelectEventType('All'),
+                      child: Icon(
+                        Icons.close,
+                        size: 14,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          GestureDetector(
+            onTap: () => _onSelectEventType('All'),
+            child: const Text(
+              'Clear Filter',
+              style: TextStyle(
+                color: AppColors.primaryMain,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context1) {
@@ -255,56 +419,8 @@ class _MySovListState extends State<MontoringSovList>
                       });
                     },
                   ),
-                  // floatingActionButton: Padding(
-                  //   padding: const EdgeInsets.only(bottom: 50),
-                  //   child: SafeArea(
-                  //     child: GestureDetector(
-                  //       onTap: () {
-                  //         showModalBottomSheet(
-                  //           context: context,
-                  //           isScrollControlled: true,
-                  //           useSafeArea: true,
-                  //           backgroundColor: Colors.transparent,
-                  //           builder: (_) => ChatbotBottomSheet(
-                  //             locationId: locationProfileProvider
-                  //                 .locationProfile?.finalAddress?.locationId
-                  //                 .toString(),
-                  //           ),
-                  //         );
-                  //       },
-                  //       child: Container(
-                  //         padding: const EdgeInsets.symmetric(
-                  //             horizontal: 10, vertical: 10),
-                  //         decoration: BoxDecoration(
-                  //           color: Colors.black87,
-                  //           borderRadius: BorderRadius.circular(25),
-                  //           boxShadow: const [
-                  //             BoxShadow(
-                  //               color: Colors.black26,
-                  //               blurRadius: 6,
-                  //             ),
-                  //           ],
-                  //         ),
-                  //         child: Row(
-                  //           mainAxisSize: MainAxisSize.min,
-                  //           children: [
-                  //             Text(
-                  //               "Need Help?",
-                  //               style: TextStyle(color: Colors.white),
-                  //             ),
-                  //             SizedBox(width: 8),
-                  //             CircleAvatar(
-                  //               radius: 16,
-                  //               backgroundColor: AppColors.primaryMain,
-                  //               child: Icon(Icons.smart_toy,
-                  //                   color: Colors.white, size: 18),
-                  //             ),
-                  //           ],
-                  //         ),
-                  //       ),
-                  //     ),
-                  //   ),
-                  // ),
+                  floatingActionButton:
+                      _buildEventTypeFAB(themeProvider, typography),
                   drawer: CustomDrawer(),
                   body: Stack(
                     children: [
@@ -313,8 +429,8 @@ class _MySovListState extends State<MontoringSovList>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                              padding: EdgeInsets.only(left: 20),
-                              child: Text(
+                              padding: const EdgeInsets.only(left: 20),
+                              child: const Text(
                                 "Monitoring SoV",
                                 style: TextStyle(
                                     fontSize: 18,
@@ -323,24 +439,73 @@ class _MySovListState extends State<MontoringSovList>
                               )),
                           SizedBox(height: CustomSpacing.one),
                           Container(
-                              padding: EdgeInsets.only(left: 20),
-                              child: Text(
+                              padding: const EdgeInsets.only(left: 20),
+                              child: const Text(
                                 "Create focused monitoring groups for live natural catastrophe tracking. Maximum 5 SoVs, up to 15 locations each.",
                                 style: TextStyle(
                                     fontSize: 13,
-                                    color: const Color.fromRGBO(
+                                    color: Color.fromRGBO(
                                         255, 255, 255, 0.7),
                                     fontWeight: FontWeight.w400),
                               )),
                           Expanded(
                             child: Container(
-                              margin: EdgeInsets.symmetric(
+                              margin: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 1),
                               child: monitoringsovBody(typography),
                             ),
                           ),
                         ],
                       ),
+                      // Positioned(
+                      //   bottom: 110,
+                      //   right: 16,
+                      //   child: GestureDetector(
+                      //     onTap: () {
+                      //       showModalBottomSheet(
+                      //         context: context,
+                      //         isScrollControlled: true,
+                      //         useSafeArea: true,
+                      //         backgroundColor: Colors.transparent,
+                      //         builder: (_) => ChatbotBottomSheet(
+                      //           locationId: locationProfileProvider
+                      //               .locationProfile?.finalAddress?.locationId
+                      //               .toString(),
+                      //         ),
+                      //       );
+                      //     },
+                      //     child: Container(
+                      //       padding: const EdgeInsets.symmetric(
+                      //           horizontal: 14, vertical: 5),
+                      //       decoration: BoxDecoration(
+                      //         color: Colors.black87,
+                      //         borderRadius: BorderRadius.circular(25),
+                      //         boxShadow: const [
+                      //           BoxShadow(
+                      //             color: Colors.black26,
+                      //             blurRadius: 6,
+                      //           ),
+                      //         ],
+                      //       ),
+                      //       child: Row(
+                      //         mainAxisSize: MainAxisSize.min,
+                      //         children: [
+                      //           const Text(
+                      //             "Need Help?",
+                      //             style: TextStyle(color: Colors.white),
+                      //           ),
+                      //           const SizedBox(width: 8),
+                      //           CircleAvatar(
+                      //             radius: 16,
+                      //             backgroundColor: AppColors.primaryMain,
+                      //             child: const Icon(Icons.smart_toy,
+                      //                 color: Colors.white, size: 18),
+                      //           ),
+                      //         ],
+                      //       ),
+                      //     ),
+                      //   ),
+                      // ),
                     ],
                   ),
                 );
@@ -404,161 +569,398 @@ class _MySovListState extends State<MontoringSovList>
                 ],
               ),
             )
-          : ListView(
-              controller: _scrollController1,
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                SizedBox(height: CustomSpacing.three),
-                Consumer<SOVListProvider>(
-                  builder: (context, sovListProvider, _) {
-                    return LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isMobile = constraints.maxWidth < 500;
+          : RefreshIndicator(
+              color: AppColors.primaryMain,
+              backgroundColor: const Color(0xFF2B2B2B),
+              onRefresh: () async {
+                final provider = context.read<SOVListProvider>();
+                await provider.fetchMonitoringSovList(
+                  context,
+                  _sovQuery,
+                  widget.status,
+                  widget.monitoringSovId,
+                  isRefresh: true,
+                  pageSize: 20,
+                  eventType: selectedEventType == 'All' ? null : selectedEventType,
+                );
+              },
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (ScrollNotification scrollInfo) {
+                  final extentAfter = scrollInfo.metrics.extentAfter;
+                  final maxScroll = scrollInfo.metrics.maxScrollExtent;
+                  final currentScroll = scrollInfo.metrics.pixels;
 
-                        return Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: [
-                            SizedBox(
-                              width: isMobile
-                                  ? (constraints.maxWidth / 2) - 11
-                                  : 220,
-                              child: InfoCard(
-                                title: "Total Events",
-                                count: safeParseInt(
-                                  sovListProvider.totalEvent.toString(),
+                  if ((extentAfter < 500 ||
+                          currentScroll >= maxScroll - 400 ||
+                          (maxScroll > 0 &&
+                              currentScroll >= maxScroll * 0.70)) &&
+                      (scrollInfo is ScrollUpdateNotification ||
+                          scrollInfo is ScrollEndNotification)) {
+                    final provider = context.read<SOVListProvider>();
+                    if (!provider.isNextPageLoading &&
+                        !provider.isLoading &&
+                        (provider.monitoringNextPageExists ||
+                            provider.nextPageExists)) {
+                      provider.fetchMonitoringSovList(
+                        context,
+                        _sovQuery,
+                        widget.status,
+                        widget.monitoringSovId,
+                        pageSize: 20,
+                        eventType: selectedEventType == 'All' ? null : selectedEventType,
+                      );
+                    }
+                  }
+                  return false;
+                },
+                child: ListView(
+                  controller: _scrollController1,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    SizedBox(height: CustomSpacing.three),
+                    Consumer<SOVListProvider>(
+                      builder: (context, sovListProvider, _) {
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final isMobile = constraints.maxWidth < 500;
+
+                            return Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: [
+                                SizedBox(
+                                  width: isMobile
+                                      ? (constraints.maxWidth / 2) - 11
+                                      : 220,
+                                  child: InfoCard(
+                                    title: "Total Events",
+                                    count: safeParseInt(
+                                      sovListProvider.totalEvent.toString(),
+                                    ),
+                                    icon: Icons.gas_meter_outlined,
+                                  ),
                                 ),
-                                icon: Icons.gas_meter_outlined,
-                              ),
-                            ),
-                            SizedBox(
-                              width: isMobile
-                                  ? (constraints.maxWidth / 2) - 8
-                                  : 220,
-                              child: InfoCard(
-                                title: "Impacted Locations of Total",
-                                count: safeParseInt(
-                                  sovListProvider.totalImpactLocation,
+                                SizedBox(
+                                  width: isMobile
+                                      ? (constraints.maxWidth / 2) - 8
+                                      : 220,
+                                  child: InfoCard(
+                                    title: "Impacted Locations of Total",
+                                    count: safeParseInt(
+                                      sovListProvider.totalImpactLocation,
+                                    ),
+                                    icon: Icons.flash_on,
+                                  ),
                                 ),
-                                icon: Icons.flash_on,
-                              ),
-                            ),
-                            SizedBox(
-                              width: isMobile
-                                  ? (constraints.maxWidth / 2) - 11
-                                  : 220,
-                              child: InfoCard(
-                                title: "Hurricane Monitoring Locations",
-                                count: safeParseInt(
-                                  sovListProvider.hurricaneMonitoringLocations,
+                                SizedBox(
+                                  width: isMobile
+                                      ? (constraints.maxWidth / 2) - 11
+                                      : 220,
+                                  child: InfoCard(
+                                    title: "Hurricane Monitoring Locations",
+                                    count: safeParseInt(
+                                      sovListProvider
+                                          .hurricaneMonitoringLocations,
+                                    ),
+                                    icon: Icons.gas_meter_outlined,
+                                    onTap: () {},
+                                  ),
                                 ),
-                                icon: Icons.gas_meter_outlined,
-                                onTap: () {},
-                              ),
-                            ),
-                            SizedBox(
-                              width: isMobile
-                                  ? (constraints.maxWidth / 2) - 11
-                                  : 220,
-                              child: InfoCard(
-                                title: "Earthquake Monitoring Locations",
-                                count: safeParseInt(
-                                  sovListProvider.earthquakeMonitoringLocations,
+                                SizedBox(
+                                  width: isMobile
+                                      ? (constraints.maxWidth / 2) - 11
+                                      : 220,
+                                  child: InfoCard(
+                                    title: "Earthquake Monitoring Locations",
+                                    count: safeParseInt(
+                                      sovListProvider
+                                          .earthquakeMonitoringLocations,
+                                    ),
+                                    icon: Icons.crisis_alert,
+                                    onTap: () {},
+                                  ),
                                 ),
-                                icon: Icons.crisis_alert,
-                                onTap: () {},
-                              ),
-                            ),
-                          ],
+                              ],
+                            );
+                          },
                         );
                       },
-                    );
-                  },
-                ),
-                // monitoringLimitCard(),
-                SizedBox(height: CustomSpacing.four),
-                Consumer<SOVListProvider>(
-                  builder: (context, sovListProvider, _) {
-                    if (sovListProvider.isLoading) {
-                      return const Padding(
-                        padding: EdgeInsets.only(top: 100),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
+                    ),
+                    // monitoringLimitCard(),
+                    SizedBox(height: CustomSpacing.four),
+                    _buildActiveFilterHeader(),
 
-                    if (sovListProvider.monitoringSovList.isEmpty) {
-                      return SizedBox(
-                        height: MediaQuery.of(context).size.height * 0.5,
-                        child: Center(
-                          child: Text("Looks like you don’t have a sov yet."),
-                        ),
-                      );
-                    }
-
-                    return ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: sovListProvider.isNextPageLoading
-                          ? sovListProvider.monitoringSovList.length + 1
-                          : sovListProvider.monitoringSovList.length,
-                      itemBuilder: (context, index) {
-                        if (index == sovListProvider.monitoringSovList.length) {
+                    const SizedBox(height: 16),
+                    Consumer<SOVListProvider>(
+                      builder: (context, sovListProvider, _) {
+                        if (sovListProvider.isLoading) {
                           return const Padding(
-                            padding: EdgeInsets.all(16),
+                            padding: EdgeInsets.only(top: 100),
                             child: Center(child: CircularProgressIndicator()),
                           );
                         }
 
-                        final sov = sovListProvider.monitoringSovList[index];
+                        // Client-side filter by selected event type
+                        final filteredList = selectedEventType == 'All'
+                            ? sovListProvider.monitoringSovList
+                            : sovListProvider.monitoringSovList.where((sov) {
+                                final typeLower = selectedEventType.toLowerCase();
+                                final hLower = (sov.hazardName ?? '').toLowerCase();
+                                final eLower = (sov.eventName ?? '').toLowerCase();
+                                if (typeLower == 'earthquake') {
+                                  return hLower.contains('earthquake') ||
+                                      hLower.contains('quake') ||
+                                      eLower.contains('earthquake') ||
+                                      eLower.contains('quake');
+                                }
+                                if (typeLower == 'wildfire') {
+                                  return hLower.contains('wildfire') ||
+                                      hLower.contains('fire') ||
+                                      eLower.contains('wildfire') ||
+                                      eLower.contains('fire');
+                                }
+                                return hLower.contains(typeLower) ||
+                                    eLower.contains(typeLower);
+                              }).toList();
 
-                        return GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => EventVisulisationScreen(
-                                      notificationData: {
-                                        'title':
-                                            sov.eventName ?? "Event Details",
-                                        'eventName':
-                                            sov.eventName ?? "Event Details",
-                                        'hazardName':
-                                            sov.hazardName ?? "Event Hazard",
-                                        'hazard_name':
-                                            sov.hazardName ?? "Event Hazard",
-                                        'body': "body",
-                                        'timestamp':
-                                            DateTime.fromMillisecondsSinceEpoch(
-                                                (sov.updatedAt?.iSeconds ??
-                                                        sov.lastUpdateDate
-                                                            ?.iSeconds ??
-                                                        0) *
-                                                    1000),
-                                        'eventId': sov.eventId ?? sov.id,
-                                        'lat':
-                                            sov.locationCoordinates?.latitude ??
-                                                20.5937,
-                                        'long': sov.locationCoordinates
-                                                ?.longitude ??
-                                            78.9629,
-                                        'frontendUrls': sov.frontendUrls,
-                                        'otherEvents': sov.otherEvents,
-                                        'other_events': sov.otherEvents
-                                            ?.map((e) => e.toJson())
-                                            .toList(),
-                                        'dataSourceDate': sov.dataSourceDate ??
-                                            sov.runDtg,
-                                      }),
-                                ),
-                              );
-                            },
-                            child: _buildMonitoringSovCard(
-                                index, sovListProvider));
+                        if (filteredList.isEmpty) {
+                          return SizedBox(
+                            height: MediaQuery.of(context).size.height * 0.5,
+                            child: Center(
+                              child: Text(
+                                selectedEventType == 'All'
+                                    ? "Looks like you don't have a sov yet."
+                                    : "No $selectedEventType events found.",
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                          );
+                        }
+
+                        final bool hasNextPage =
+                            sovListProvider.monitoringNextPageExists ||
+                                sovListProvider.nextPageExists;
+                        final bool showFooter =
+                            sovListProvider.isNextPageLoading ||
+                                hasNextPage ||
+                                filteredList.length > 5;
+
+                        final int itemCount =
+                            filteredList.length + (showFooter ? 1 : 0);
+
+                        return ListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: itemCount,
+                          itemBuilder: (context, index) {
+                            // Auto trigger next page prefetch when approaching end of list
+                            if (index >=
+                                    filteredList.length -
+                                        3 &&
+                                hasNextPage &&
+                                !sovListProvider.isNextPageLoading &&
+                                !sovListProvider.isLoading) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!sovListProvider.isNextPageLoading &&
+                                    !sovListProvider.isLoading &&
+                                    (sovListProvider.monitoringNextPageExists ||
+                                        sovListProvider.nextPageExists)) {
+                                  sovListProvider.fetchMonitoringSovList(
+                                    context,
+                                    _sovQuery,
+                                    widget.status,
+                                    widget.monitoringSovId,
+                                    pageSize: 20,
+                                    eventType: selectedEventType == 'All' ? null : selectedEventType,
+                                  );
+                                }
+                              });
+                            }
+
+                            if (index == filteredList.length) {
+                              if (sovListProvider.isNextPageLoading) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 24),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 26,
+                                      height: 26,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: AppColors.primaryMain,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              } else if (hasNextPage) {
+                                // If footer is reached and more items exist, trigger auto-fetch
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (!sovListProvider.isNextPageLoading &&
+                                      !sovListProvider.isLoading &&
+                                      (sovListProvider
+                                              .monitoringNextPageExists ||
+                                          sovListProvider.nextPageExists)) {
+                                    sovListProvider.fetchMonitoringSovList(
+                                      context,
+                                      _sovQuery,
+                                      widget.status,
+                                      widget.monitoringSovId,
+                                      pageSize: 20,
+                                      eventType: selectedEventType == 'All' ? null : selectedEventType,
+                                    );
+                                  }
+                                });
+
+                                return Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 16),
+                                  child: Center(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.primaryMain,
+                                        side: const BorderSide(
+                                            color: AppColors.primaryMain),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 20, vertical: 10),
+                                      ),
+                                      onPressed: () {
+                                        sovListProvider.fetchMonitoringSovList(
+                                          context,
+                                          _sovQuery,
+                                          widget.status,
+                                          widget.monitoringSovId,
+                                          pageSize: 20,
+                                          eventType: selectedEventType == 'All' ? null : selectedEventType,
+                                        );
+                                      },
+                                      icon: const Icon(
+                                          Icons
+                                              .keyboard_double_arrow_down_rounded,
+                                          size: 18),
+                                      label: const Text(
+                                        "Load More Events",
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              } else if (filteredList.length > 5) {
+                                return Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 16),
+                                  child: Center(
+                                    child: Text(
+                                      "Showing all ${filteredList.length} events",
+                                      style: const TextStyle(
+                                        color: Colors.white38,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                return const SizedBox.shrink();
+                              }
+                            }
+
+                            final sov = filteredList[index];
+
+                            return GestureDetector(
+                                onTap: () {
+                                  final hazardLower =
+                                      (sov.hazardName ?? '').toLowerCase();
+                                  final eventNameLower =
+                                      (sov.eventName ?? '').toLowerCase();
+                                  final isWildfire =
+                                      hazardLower.contains('wildfire') ||
+                                          hazardLower.contains('fire') ||
+                                          eventNameLower.contains('wildfire') ||
+                                          eventNameLower.contains('fire');
+
+                                  final isEarthquake =
+                                      hazardLower.contains('earthquake') ||
+                                          hazardLower.contains('quake') ||
+                                          eventNameLower.contains('earthquake') ||
+                                          eventNameLower.contains('quake') ||
+                                          selectedEventType.toLowerCase() == 'earthquake';
+
+                                  if (isWildfire) {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => WildfireScreen(
+                                          initialEventId: sov.eventId ?? sov.id,
+                                        ),
+                                      ),
+                                    );
+                                  } else if (isEarthquake) {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => EarthquakeScreen(
+                                          initialEventId: sov.eventId ?? sov.id,
+                                          initialEventName: sov.eventName,
+                                        ),
+                                      ),
+                                    );
+                                  } else {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            EventVisulisationScreen(
+                                                notificationData: {
+                                              'title': sov.eventName ??
+                                                  "Event Details",
+                                              'eventName': sov.eventName ??
+                                                  "Event Details",
+                                              'hazardName': sov.hazardName ??
+                                                  "Event Hazard",
+                                              'hazard_name': sov.hazardName ??
+                                                  "Event Hazard",
+                                              'body': "body",
+                                              'timestamp': DateTime
+                                                  .fromMillisecondsSinceEpoch(
+                                                      (sov.updatedAt
+                                                                  ?.iSeconds ??
+                                                              sov.lastUpdateDate
+                                                                  ?.iSeconds ??
+                                                              0) *
+                                                          1000),
+                                              'eventId': sov.eventId ?? sov.id,
+                                              'lat': sov.locationCoordinates
+                                                  ?.latitude,
+                                              'long': sov.locationCoordinates
+                                                  ?.longitude,
+                                              'frontendUrls': sov.frontendUrls,
+                                              'otherEvents': sov.otherEvents,
+                                              'other_events': sov.otherEvents
+                                                  ?.map((e) => e.toJson())
+                                                  .toList(),
+                                              'dataSourceDate':
+                                                  sov.dataSourceDate ??
+                                                      sov.runDtg,
+                                            }),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: _buildMonitoringSovCard(
+                                    sov, sovListProvider));
+                          },
+                        );
                       },
-                    );
-                  },
+                    ),
+                  ],
                 ),
-              ],
+              ),
             );
     });
   }
@@ -624,9 +1026,8 @@ class _MySovListState extends State<MontoringSovList>
   //   );
   // }
 
-  Widget _buildMonitoringSovCard(int index, SOVListProvider sOVListProvider) {
+  Widget _buildMonitoringSovCard(SovItem sov, SOVListProvider sOVListProvider) {
     var typography = CustomTypography(context);
-    final sov = sOVListProvider.monitoringSovList[index];
     final sovId = sov.id ?? "";
 
     final meta = sOVListProvider.sovMeta[sovId];
@@ -726,34 +1127,36 @@ class _MySovListState extends State<MontoringSovList>
                             ),
                           ),
                           Expanded(
-                            child: Builder(
-                              builder: (context) {
-                                final vName = sov.vendorName?.toString() ?? "";
-                                if (vName.isEmpty) return const SizedBox.shrink();
-                                
-                                // Clean up vendor name for asset mapping
-                                final cleanName = vName.toLowerCase().replaceAll(' ', '_').replaceAll('*', '').trim();
-                                
-                                return Image.asset(
-                                  'assets/images/$cleanName.png',
-                                  height: 20,
-                                  alignment: Alignment.centerLeft,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    // Fallback to text if the image isn't found in assets
-                                    return Text(
-                                      vName,
-                                      style: typography.Body2.copyWith(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    );
-                                  },
-                                );
-                              }
-                            ),
+                            child: Builder(builder: (context) {
+                              final vName = sov.vendorName?.toString() ?? "";
+                              if (vName.isEmpty) return const SizedBox.shrink();
+
+                              // Clean up vendor name for asset mapping
+                              final cleanName = vName
+                                  .toLowerCase()
+                                  .replaceAll(' ', '_')
+                                  .replaceAll('*', '')
+                                  .trim();
+
+                              return Image.asset(
+                                'assets/images/$cleanName.png',
+                                height: 20,
+                                alignment: Alignment.centerLeft,
+                                errorBuilder: (context, error, stackTrace) {
+                                  // Fallback to text if the image isn't found in assets
+                                  return Text(
+                                    vName,
+                                    style: typography.Body2.copyWith(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  );
+                                },
+                              );
+                            }),
                           ),
                         ],
                       ),
@@ -867,6 +1270,9 @@ class InfoCard extends StatelessWidget {
       displayCount = count.toString();
     } else if (title.contains('Earthquake')) {
       displayIcon = Icons.speed;
+      displayCount = "${count.toString()}";
+    } else if (title.contains('Wildfire')) {
+      displayIcon = Icons.local_fire_department;
       displayCount = "${count.toString()}";
     }
 

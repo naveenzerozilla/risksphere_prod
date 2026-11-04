@@ -27,8 +27,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 class PushNotificationService {
-  static final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin =
-      FlutterLocalNotificationsPlugin();
+  static final FlutterLocalNotificationsPlugin
+      _flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
   static Future<void> initializeNotifications() async {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -39,7 +39,8 @@ class PushNotificationService {
     final DarwinInitializationSettings initializationSettingsIOS =
         DarwinInitializationSettings();
 
-    final InitializationSettings initializationSettings = InitializationSettings(
+    final InitializationSettings initializationSettings =
+        InitializationSettings(
       android: initializationSettingsAndroid,
       iOS: initializationSettingsIOS,
     );
@@ -62,7 +63,8 @@ class PushNotificationService {
       importance: Importance.high,
     );
 
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+    final AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
       channel.id,
       channel.name,
       channelDescription: 'Used for important notifications',
@@ -121,7 +123,7 @@ class PushNotificationService {
         int retries = 0;
         while (apnsToken == null && retries < 10) {
           apnsToken = await messaging.getAPNSToken();
-          debugPrint(' APNS attempt $retries: $apnsToken');
+
           if (apnsToken == null) {
             await Future.delayed(const Duration(milliseconds: 500));
             retries++;
@@ -186,7 +188,8 @@ class PushNotificationService {
     }
   }
 
-  static Future<bool> _subscribeToNotifications(String userId, String token) async {
+  static Future<bool> _subscribeToNotifications(
+      String userId, String token) async {
     try {
       final url = Uri.parse(AppConstant.SUBSCRIBE_NOTIFICATION);
       final payload = {

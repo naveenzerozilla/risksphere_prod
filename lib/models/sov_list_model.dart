@@ -30,7 +30,14 @@ class SovListModel {
   });
 
   SovListModel.fromJson(Map<String, dynamic> json) {
-    totalRecords = json['totalRecords'] is int ? json['totalRecords'] : 0;
+    totalRecords = json['totalRecords'] is int
+        ? json['totalRecords']
+        : int.tryParse(json['totalRecords']?.toString() ??
+                json['total_records']?.toString() ??
+                json['totalCount']?.toString() ??
+                json['total_count']?.toString() ??
+                '') ??
+            0;
     page = json['page'] is int ? json['page'] : 1;
     pageSize = json['pageSize'] is int ? json['pageSize'] : 0;
 
@@ -152,12 +159,14 @@ class AggregationCounts {
   dynamic totalImpactedLocations;
   dynamic hurricaneMonitoringLocations;
   dynamic earthquakeMonitoringLocations;
+  dynamic wildfireMonitoringLocations;
 
   AggregationCounts({
     this.totalNoOfEvents,
     this.totalImpactedLocations,
     this.hurricaneMonitoringLocations,
     this.earthquakeMonitoringLocations,
+    this.wildfireMonitoringLocations,
   });
 
   factory AggregationCounts.fromJson(
@@ -170,6 +179,10 @@ class AggregationCounts {
       json['hurricane_monitoring_locations'],
       earthquakeMonitoringLocations:
       json['earthquake_monitoring_locations'],
+      wildfireMonitoringLocations:
+      json['wildfire_monitoring_locations'] ??
+          json['fire_monitoring_locations'] ??
+          json['fire_kineticast_monitoring_locations'],
     );
   }
 
@@ -182,6 +195,8 @@ class AggregationCounts {
       hurricaneMonitoringLocations,
       'earthquake_monitoring_locations':
       earthquakeMonitoringLocations,
+      'wildfire_monitoring_locations':
+      wildfireMonitoringLocations,
     };
   }
 }
@@ -260,7 +275,12 @@ class SovItem {
       runDtg: json['run_dtg']?.toString(),
       locationCoordinates: json['location_coordinates'] != null
           ? LocationCoordinates.fromJson(json['location_coordinates'])
-          : null,
+          : (json['latitude'] != null ||
+                  json['lat'] != null ||
+                  json['longitude'] != null ||
+                  json['long'] != null)
+              ? LocationCoordinates.fromJson(json)
+              : null,
       updatedAt: json['updated_at'] != null
           ? CreatedAt.fromJson(json['updated_at'])
           : null,
@@ -374,12 +394,22 @@ class LocationCoordinates {
   factory LocationCoordinates.fromJson(dynamic json) {
     if (json == null) return LocationCoordinates();
     if (json is LocationCoordinates) return json;
-    if (json is Map) {
+    if (json is List && json.length >= 2) {
       return LocationCoordinates(
-        longitude: (json['longitude'] as num?)?.toDouble() ??
-            double.tryParse(json['longitude']?.toString() ?? ''),
-        latitude: (json['latitude'] as num?)?.toDouble() ??
-            double.tryParse(json['latitude']?.toString() ?? ''),
+        longitude: (json[0] as num?)?.toDouble() ??
+            double.tryParse(json[0]?.toString() ?? ''),
+        latitude: (json[1] as num?)?.toDouble() ??
+            double.tryParse(json[1]?.toString() ?? ''),
+      );
+    }
+    if (json is Map) {
+      final lngVal = json['longitude'] ?? json['long'] ?? json['lng'];
+      final latVal = json['latitude'] ?? json['lat'];
+      return LocationCoordinates(
+        longitude: (lngVal as num?)?.toDouble() ??
+            double.tryParse(lngVal?.toString() ?? ''),
+        latitude: (latVal as num?)?.toDouble() ??
+            double.tryParse(latVal?.toString() ?? ''),
       );
     }
     return LocationCoordinates();

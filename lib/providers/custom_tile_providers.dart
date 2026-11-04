@@ -107,7 +107,12 @@ class CustomTileProvider1 implements TileProvider {
   Future<Tile> getTile(int x, int y, int? zoom) async {
     if (zoom == null) return _emptyTile();
 
-    final url = "$cleanBaseUrl/$zoom/$x/$y";
+    final url = cleanBaseUrl.contains('{z}')
+        ? cleanBaseUrl
+            .replaceAll('{z}', '$zoom')
+            .replaceAll('{x}', '$x')
+            .replaceAll('{y}', '$y')
+        : "$cleanBaseUrl/$zoom/$x/$y";
 
     final cachedTile = _tileCache[url];
     if (cachedTile != null) {

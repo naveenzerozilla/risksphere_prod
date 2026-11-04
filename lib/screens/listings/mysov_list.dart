@@ -139,10 +139,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<SOVListProvider>();
 
-      provider.page = 1;
-      provider.totalPages = 1;
-
-      provider.fetchSovList(context, _sovQuery, 1, 5, selectedSov);
+      provider.fetchSovList(context, _sovQuery, selectedSov, isRefresh: true, pageSize: 5);
     });
 
     _scrollController1.addListener(() {
@@ -153,11 +150,10 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
       if (_scrollController1.position.pixels >=
               _scrollController1.position.maxScrollExtent - 300 &&
           !provider.isNextPageLoading &&
-          provider.page < provider.totalPages) {
-        provider.page++;
+          provider.nextPageExists) {
 
         provider.fetchSovList(
-            context, _sovQuery, provider.page, 5, selectedSov);
+            context, _sovQuery, selectedSov, pageSize: 5);
       }
     });
   }
@@ -167,9 +163,6 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
   ) async {
     final provider = context.read<SOVListProvider>();
 
-    provider.page = 1;
-    provider.totalPages = 1;
-
     provider.sovList.clear();
 
     provider.notifyListeners();
@@ -177,9 +170,9 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
     await provider.fetchSovList(
       context,
       _sovQuery,
-      1,
-      5,
       status,
+      isRefresh: true,
+      pageSize: 5,
     );
   }
 
@@ -393,14 +386,12 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
       setState(() => _sovQuery = query.trim());
 
       final provider = Provider.of<SOVListProvider>(context, listen: false);
-      provider.page = 1; // Reset to page 1 when searching
-
       await provider.fetchSovList(
         context,
         _sovQuery,
-        1,
-        5,
         selectedSov ?? "my",
+        isRefresh: true,
+        pageSize: 5,
       );
     });
   }
@@ -1433,7 +1424,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                     if (success) {
                       Navigator.pop(context);
                       await sovProvider.fetchSovList(
-                          context, "", 1, 5, selectedSov);
+                          context, "", selectedSov, isRefresh: true, pageSize: 5);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text("SOV deleted successfully"),
@@ -1503,7 +1494,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                     if (success) {
                       Navigator.pop(context);
                       await sovProvider.fetchSovList(
-                          context, "", 1, 5, selectedSov);
+                          context, "", selectedSov, isRefresh: true, pageSize: 5);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text("SOV duplicated successfully"),
@@ -1619,7 +1610,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                                           listen: false);
 
                                   await sovProvider.fetchSovList(
-                                      context, "", 1, 5, selectedSov);
+                                      context, "", selectedSov, isRefresh: true, pageSize: 5);
 
                                   /// STOP LOADER
                                   accountListProvider.isRenameLoading = false;

@@ -43,7 +43,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:google_maps_cluster_manager_2/google_maps_cluster_manager_2.dart'
-    as cluster_manager;
+as cluster_manager;
 import '../../design_system/components/custom_button.dart';
 import '../../models/locationDocument.dart';
 import '../../models/location_profile_model.dart';
@@ -107,9 +107,9 @@ class _LocationProfileState extends State<LocationProfile>
   late cluster_manager.ClusterManager<MyLocation> clusterManager;
 
   final ScreenshotController _geocodingScreenshotController =
-      ScreenshotController();
+  ScreenshotController();
   final ScreenshotController _riskScoreScreenshotController =
-      ScreenshotController();
+  ScreenshotController();
   final GlobalKey _mapKey = GlobalKey();
   bool isLoadingAddToCampus = false;
   bool isLoadingAddToMultiple = false;
@@ -140,7 +140,7 @@ class _LocationProfileState extends State<LocationProfile>
   bool _mapIsReady = false;
   UniqueKey _googleMapKey = UniqueKey();
   final Completer<GoogleMapController> _controller =
-      Completer<GoogleMapController>();
+  Completer<GoogleMapController>();
   Map<MarkerId, Marker> markers = <MarkerId, Marker>{};
   bool _isHeatmapOn = false;
   String? _selectedHazard;
@@ -251,15 +251,15 @@ class _LocationProfileState extends State<LocationProfile>
     print('Navigating from page ${widget.page} of ${widget.totalPages}');
 
     final locationProvider =
-        Provider.of<MyLocationListProvider>(context, listen: false);
+    Provider.of<MyLocationListProvider>(context, listen: false);
     int currentPage = int.tryParse(widget.page) ?? 1;
 
     totalPages = widget.locationId!.isNotEmpty
         ? int.parse(locationProvider.totalPages.toString())
         : int.tryParse(widget.totalPages!) ==
-                int.parse(locationProvider.totalPages.toString())
-            ? int.tryParse(widget.totalPages!)
-            : int.parse(locationProvider.totalPages.toString());
+        int.parse(locationProvider.totalPages.toString())
+        ? int.tryParse(widget.totalPages!)
+        : int.parse(locationProvider.totalPages.toString());
     setState(() {
       totalPages == _totalPages;
     });
@@ -299,18 +299,19 @@ class _LocationProfileState extends State<LocationProfile>
     try {
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (context) => LocationProfile(
-            accountId: widget.accountId,
-            subAccountId: widget.subAccountId,
-            sovId: widget.sovId,
-            accountName: widget.accountName,
-            subAccountName: widget.subAccountName,
-            sovName: widget.sovName,
-            searchQuery: widget.searchQuery,
-            locationId: '',
-            page: pageToNavigate.toString(),
-            totalPages: totalPages.toString(),
-          ),
+          builder: (context) =>
+              LocationProfile(
+                accountId: widget.accountId,
+                subAccountId: widget.subAccountId,
+                sovId: widget.sovId,
+                accountName: widget.accountName,
+                subAccountName: widget.subAccountName,
+                sovName: widget.sovName,
+                searchQuery: widget.searchQuery,
+                locationId: '',
+                page: pageToNavigate.toString(),
+                totalPages: totalPages.toString(),
+              ),
         ),
       );
     } catch (e) {
@@ -335,35 +336,37 @@ class _LocationProfileState extends State<LocationProfile>
     print('Navigating to page: $pageToNavigate');
 
     final locationProvider =
-        Provider.of<MyLocationListProvider>(context, listen: false);
+    Provider.of<MyLocationListProvider>(context, listen: false);
     int? totalPages = widget.locationId!.isNotEmpty
         ? int.parse(locationProvider.totalPages.toString())
         : int.tryParse(widget.totalPages!) ==
-                int.parse(locationProvider.totalPages.toString())
-            ? int.tryParse(widget.totalPages!)
-            : int.parse(locationProvider.totalPages.toString());
+        int.parse(locationProvider.totalPages.toString())
+        ? int.tryParse(widget.totalPages!)
+        : int.parse(locationProvider.totalPages.toString());
     Navigator.of(context).replace(
       oldRoute: ModalRoute.of(context)!,
       newRoute: MaterialPageRoute(
-        builder: (context) => LocationProfile(
-          accountId: widget.accountId,
-          subAccountId: widget.subAccountId,
-          sovId: widget.sovId,
-          accountName: widget.accountName,
-          subAccountName: widget.subAccountName,
-          sovName: widget.sovName,
-          searchQuery: widget.searchQuery,
-          locationId: '',
-          page: pageToNavigate.toString(),
-          totalPages: totalPages.toString(),
-        ),
+        builder: (context) =>
+            LocationProfile(
+              accountId: widget.accountId,
+              subAccountId: widget.subAccountId,
+              sovId: widget.sovId,
+              accountName: widget.accountName,
+              subAccountName: widget.subAccountName,
+              sovName: widget.sovName,
+              searchQuery: widget.searchQuery,
+              locationId: '',
+              page: pageToNavigate.toString(),
+              totalPages: totalPages.toString(),
+            ),
       ),
     );
   }
 
   Future<void> _initializeClusterManager() async {
     final allLocations =
-        Provider.of<MyLocationListProvider>(context, listen: false)
+        Provider
+            .of<MyLocationListProvider>(context, listen: false)
             .fullLocationList;
 
     clusterManager = cluster_manager.ClusterManager<MyLocation>(
@@ -410,7 +413,7 @@ class _LocationProfileState extends State<LocationProfile>
         position: location.location,
         icon: BitmapDescriptor.defaultMarkerWithHue(_getMarkerHue(score ?? 0)),
         visible:
-            _showPins && (_selectedScore == null || _selectedScore == score),
+        _showPins && (_selectedScore == null || _selectedScore == score),
         onTap: () {
           showLocationDetailsPopup(context, location);
         },
@@ -427,7 +430,9 @@ class _LocationProfileState extends State<LocationProfile>
     }
 
     int dominantScore =
-        colorCounts.entries.reduce((a, b) => a.value > b.value ? a : b).key;
+        colorCounts.entries
+            .reduce((a, b) => a.value > b.value ? a : b)
+            .key;
     return _getColorFromScore(dominantScore);
   }
 
@@ -498,7 +503,8 @@ class _LocationProfileState extends State<LocationProfile>
       {String? text, Color color = Colors.red}) async {
     final PictureRecorder pictureRecorder = PictureRecorder();
     final Canvas canvas = Canvas(pictureRecorder);
-    final Paint paint = Paint()..color = color; // Use passed color here
+    final Paint paint = Paint()
+      ..color = color; // Use passed color here
 
     canvas.drawCircle(Offset(size / 2, size / 2), size / 2.0, paint);
 
@@ -525,7 +531,7 @@ class _LocationProfileState extends State<LocationProfile>
     });
     try {
       var provider =
-          Provider.of<MyLocationListProvider>(context, listen: false);
+      Provider.of<MyLocationListProvider>(context, listen: false);
       await provider.fetchMainTileProviders(context);
       print("Main hazard data: ${provider.mainHazardData}");
       if (provider.mainHazardData != null) {
@@ -555,13 +561,15 @@ class _LocationProfileState extends State<LocationProfile>
 
   void _add() {
     var controller =
-        Provider.of<MyLocationListProvider>(context, listen: false);
+    Provider.of<MyLocationListProvider>(context, listen: false);
     var markerIdVal =
         controller.locationProfile?.finalAddress?.locationId ?? '1';
     final MarkerId markerId = MarkerId(markerIdVal);
 
     print(
-        'Latitude: ${controller.locationProfile?.finalAddress?.latitude}, Longitude: ${controller.locationProfile?.finalAddress?.longitude}');
+        'Latitude: ${controller.locationProfile?.finalAddress
+            ?.latitude}, Longitude: ${controller.locationProfile?.finalAddress
+            ?.longitude}');
     final Marker marker = Marker(
       icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
       markerId: markerId,
@@ -583,10 +591,13 @@ class _LocationProfileState extends State<LocationProfile>
     setState(() {
       markers[markerId] = marker;
     });
-    _controller.future.then((value) => value.animateCamera(
-        CameraUpdate.newLatLng(LatLng(
-            controller.locationProfile?.finalAddress?.latitude ?? 123.432432,
-            controller.locationProfile?.finalAddress?.longitude ?? -111.889))));
+    _controller.future.then((value) =>
+        value.animateCamera(
+            CameraUpdate.newLatLng(LatLng(
+                controller.locationProfile?.finalAddress?.latitude ??
+                    123.432432,
+                controller.locationProfile?.finalAddress?.longitude ??
+                    -111.889))));
     // if rating is 3 or 4
     if (controller.locationProfile?.finalAddress?.score == 3 ||
         controller.locationProfile?.finalAddress?.score == 4) {
@@ -600,11 +611,11 @@ class _LocationProfileState extends State<LocationProfile>
   void _addSubdestinationMarkers() {
     try {
       var provider =
-          Provider.of<MyLocationListProvider>(context, listen: false);
+      Provider.of<MyLocationListProvider>(context, listen: false);
       Map<MarkerId, Marker> newMarkers = {}; // Temporary map to hold markers
 
       for (var subdestination
-          in provider.locationProfile?.subdestinations ?? []) {
+      in provider.locationProfile?.subdestinations ?? []) {
         try {
           var markerId = MarkerId(subdestination.id!);
           var isAdded = (subdestination.status ?? "").toLowerCase() == "added";
@@ -652,7 +663,7 @@ class _LocationProfileState extends State<LocationProfile>
     });
     for (var file in pickedFiles) {
       var provider =
-          Provider.of<MyLocationListProvider>(context, listen: false);
+      Provider.of<MyLocationListProvider>(context, listen: false);
       await provider.uploadImage(
           context,
           file.path,
@@ -692,57 +703,60 @@ class _LocationProfileState extends State<LocationProfile>
   void _showSizeExceededDialog() {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        title: const Text("Upload Documents"),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.red),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "Total File Size Limit Exceeded",
-                    style: TextStyle(color: Colors.red),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    "Maximum allowed size per file is 200MB.",
-                    style: TextStyle(color: Colors.red),
-                  ),
-                  const SizedBox(height: 10),
-                  ..._selectedFiles
-                      .where((f) => f.size > maxFileSize)
-                      .map(
-                        (f) => Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            "${f.name} (${(f.size / (1024 * 1024)).toStringAsFixed(2)} MB)",
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ],
-              ),
+      builder: (_) =>
+          AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            child: const Text("Cancel"),
-            onPressed: () => Navigator.pop(context),
+            title: const Text("Upload Documents"),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.red),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "Total File Size Limit Exceeded",
+                        style: TextStyle(color: Colors.red),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "Maximum allowed size per file is 200MB.",
+                        style: TextStyle(color: Colors.red),
+                      ),
+                      const SizedBox(height: 10),
+                      ..._selectedFiles
+                          .where((f) => f.size > maxFileSize)
+                          .map(
+                            (f) =>
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Text(
+                                "${f.name} (${(f.size / (1024 * 1024))
+                                    .toStringAsFixed(2)} MB)",
+                              ),
+                            ),
+                      )
+                          .toList(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                child: const Text("Cancel"),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -770,7 +784,7 @@ class _LocationProfileState extends State<LocationProfile>
 
   Future<void> _refreshData() async {
     final provider =
-        Provider.of<MyLocationListProvider>(context, listen: false);
+    Provider.of<MyLocationListProvider>(context, listen: false);
     setState(() => _isLoading = true);
     try {
       await _fetchAllData();
@@ -793,1114 +807,1187 @@ class _LocationProfileState extends State<LocationProfile>
       child: Consumer<ThemeProvider>(builder: (context, themeProvider, child) {
         return Consumer<MyLocationListProvider>(
             builder: (context, locationProfileProvider, child) {
-          return Scaffold(
-            backgroundColor: themeProvider.getTheme.colorScheme.surface,
-            appBar: CustomAppBar(
-              isExpanded: _isExpanded,
-              showNotificationDot: _showNotificationDot,
-              onExpandPressed: (isExpanded) {
-                setState(() {
-                  _isExpanded = isExpanded;
-                });
-              },
-              onSearchPressed: () {
-                setState(() {
-                  _isExpanded = !_isExpanded;
-                });
-              },
-            ),
-            drawer: CustomDrawer(),
-            bottomNavigationBar: tabIndex == 2 || tabIndex == 3
-                ? Container(
-                    height: 0,
-                  )
-                : BottomAppBar(
-                    color: Theme.of(context).primaryColor,
-                    shape: const CircularNotchedRectangle(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Row(
-                        children: [
-                          Builder(builder: (context) {
-                            final int currentPage =
-                                int.tryParse(widget.page) ?? 1;
-                            final int totalPages = widget.locationId!.isNotEmpty
-                                ? (locationProfileProvider.resetTotalPage ?? 1)
-                                : (int.tryParse(widget.totalPages ?? '1') ?? 1);
-                            final bool canNavigatePrevious = currentPage > 1;
-                            final bool canNavigateNext =
-                                currentPage < totalPages;
+              return Scaffold(
+                backgroundColor: themeProvider.getTheme.colorScheme.surface,
+                appBar: CustomAppBar(
+                  isExpanded: _isExpanded,
+                  showNotificationDot: _showNotificationDot,
+                  onExpandPressed: (isExpanded) {
+                    setState(() {
+                      _isExpanded = isExpanded;
+                    });
+                  },
+                  onSearchPressed: () {
+                    setState(() {
+                      _isExpanded = !_isExpanded;
+                    });
+                  },
+                ),
+                drawer: CustomDrawer(),
+                bottomNavigationBar: tabIndex == 2 || tabIndex == 3
+                    ? Container(
+                  height: 0,
+                )
+                    : BottomAppBar(
+                  color: Theme
+                      .of(context)
+                      .primaryColor,
+                  shape: const CircularNotchedRectangle(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Row(
+                      children: [
+                        Builder(builder: (context) {
+                          final int currentPage =
+                              int.tryParse(widget.page) ?? 1;
+                          final int totalPages = widget.locationId!.isNotEmpty
+                              ? (locationProfileProvider.resetTotalPage ?? 1)
+                              : (int.tryParse(widget.totalPages ?? '1') ?? 1);
+                          final bool canNavigatePrevious = currentPage > 1;
+                          final bool canNavigateNext =
+                              currentPage < totalPages;
 
-                            return Expanded(
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        shape: RoundedRectangleBorder(
-                                          side: BorderSide(
-                                            color: canNavigatePrevious
-                                                ? AppColors.primaryMain
-                                                : Colors.grey,
-                                            width: 1,
-                                          ),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
+                          return Expanded(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      shape: RoundedRectangleBorder(
+                                        side: BorderSide(
+                                          color: canNavigatePrevious
+                                              ? AppColors.primaryMain
+                                              : Colors.grey,
+                                          width: 1,
                                         ),
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 10),
-                                        backgroundColor: canNavigatePrevious
-                                            ? Colors.black
-                                            : Colors.grey[300],
+                                        borderRadius:
+                                        BorderRadius.circular(8),
                                       ),
-                                      onPressed: canNavigatePrevious &&
-                                              !isLoadingPrevious
-                                          ? () async {
-                                              setState(() =>
-                                                  isLoadingPrevious = true);
-                                              await _navigateLeft(); // You should await your navigation function
-                                              setState(() =>
-                                                  isLoadingPrevious = false);
-                                            }
-                                          : null,
-                                      child: isLoadingPrevious
-                                          ? const SizedBox(
-                                              height: 20,
-                                              width: 20,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2),
-                                            )
-                                          : Text(
-                                              LanguageService.getTranslated(
-                                                  context, "prev_locations"),
-                                              style: typography.ButtonLarge
-                                                  .copyWith(
-                                                color: canNavigatePrevious
-                                                    ? AppColors.primaryMain
-                                                    : Colors.grey,
-                                              ),
-                                            ),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                      backgroundColor: canNavigatePrevious
+                                          ? Colors.black
+                                          : Colors.grey[300],
                                     ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        shape: RoundedRectangleBorder(
-                                          side: BorderSide(
-                                            color: AppColors.primaryMain,
-                                            width: 1,
-                                          ),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 10),
-                                        backgroundColor: canNavigateNext
+                                    onPressed: canNavigatePrevious &&
+                                        !isLoadingPrevious
+                                        ? () async {
+                                      setState(() =>
+                                      isLoadingPrevious = true);
+                                      await _navigateLeft(); // You should await your navigation function
+                                      setState(() =>
+                                      isLoadingPrevious = false);
+                                    }
+                                        : null,
+                                    child: isLoadingPrevious
+                                        ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                        : Text(
+                                      LanguageService.getTranslated(
+                                          context, "prev_locations"),
+                                      style: typography.ButtonLarge
+                                          .copyWith(
+                                        color: canNavigatePrevious
                                             ? AppColors.primaryMain
-                                            : Colors.grey[300],
+                                            : Colors.grey,
                                       ),
-                                      onPressed: canNavigateNext &&
-                                              !isLoadingNext
-                                          ? () async {
-                                              setState(
-                                                  () => isLoadingNext = true);
-                                              await _navigateRight(); // Await navigation
-                                              setState(
-                                                  () => isLoadingNext = false);
-                                            }
-                                          : null,
-                                      child: isLoadingNext
-                                          ? const SizedBox(
-                                              height: 20,
-                                              width: 20,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2),
-                                            )
-                                          : Text(
-                                              LanguageService.getTranslated(
-                                                  context, "next_locations"),
-                                              style: typography.ButtonLarge
-                                                  .copyWith(
-                                                color: canNavigateNext
-                                                    ? AppColors.black
-                                                    : Colors.grey,
-                                              ),
-                                            ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
-                      ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      shape: RoundedRectangleBorder(
+                                        side: BorderSide(
+                                          color: AppColors.primaryMain,
+                                          width: 1,
+                                        ),
+                                        borderRadius:
+                                        BorderRadius.circular(8),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                      backgroundColor: canNavigateNext
+                                          ? AppColors.primaryMain
+                                          : Colors.grey[300],
+                                    ),
+                                    onPressed: canNavigateNext &&
+                                        !isLoadingNext
+                                        ? () async {
+                                      setState(
+                                              () => isLoadingNext = true);
+                                      await _navigateRight(); // Await navigation
+                                      setState(
+                                              () => isLoadingNext = false);
+                                    }
+                                        : null,
+                                    child: isLoadingNext
+                                        ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                        : Text(
+                                      LanguageService.getTranslated(
+                                          context, "next_locations"),
+                                      style: typography.ButtonLarge
+                                          .copyWith(
+                                        color: canNavigateNext
+                                            ? AppColors.black
+                                            : Colors.grey,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
                     ),
                   ),
-            body: LayoutBuilder(builder: (context, constraints) {
-              return Stack(
-                children: [
-                  RefreshIndicator(
-                    onRefresh: _refreshData,
-                    child: SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints:
+                ),
+                body: LayoutBuilder(builder: (context, constraints) {
+                  return Stack(
+                    children: [
+                      RefreshIndicator(
+                        onRefresh: _refreshData,
+                        child: SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints:
                             BoxConstraints(minHeight: constraints.maxHeight),
-                        child: IntrinsicHeight(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10.0),
-                                child: Row(
-                                  mainAxisAlignment:
+                            child: IntrinsicHeight(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10.0),
+                                    child: Row(
+                                      mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    // Left Column
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment
+                                          .center,
+                                      children: [
+                                        // Left Column
+                                        Expanded(
+                                          child: Column(
                                             crossAxisAlignment:
-                                                CrossAxisAlignment.center,
+                                            CrossAxisAlignment.start,
                                             children: [
-                                              InkWell(
-                                                onTap: () {
-                                                  if (!bottomsheetopened)
-                                                    Navigator.pop(
-                                                        context, false);
-                                                },
-                                                child: Container(
-                                                  alignment:
+                                              Row(
+                                                mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                                crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                                children: [
+                                                  InkWell(
+                                                    onTap: () {
+                                                      if (!bottomsheetopened)
+                                                        Navigator.pop(
+                                                            context, false);
+                                                    },
+                                                    child: Container(
+                                                      alignment:
                                                       Alignment.centerLeft,
-                                                  height: 35,
-                                                  width: 35,
-                                                  decoration: BoxDecoration(
-                                                    borderRadius:
+                                                      height: 35,
+                                                      width: 35,
+                                                      decoration: BoxDecoration(
+                                                        borderRadius:
                                                         BorderRadius.circular(
                                                             10),
+                                                      ),
+                                                      child: Icon(
+                                                          Icons
+                                                              .arrow_back_ios_new,
+                                                          size: 18),
+                                                    ),
                                                   ),
-                                                  child: Icon(
-                                                      Icons.arrow_back_ios_new,
-                                                      size: 18),
-                                                ),
-                                              ),
-                                              // SizedBox(width: 8),
-                                              Expanded(
-                                                child: Container(
-                                                  alignment:
+                                                  // SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Container(
+                                                      alignment:
                                                       Alignment.centerLeft,
-                                                  padding: const EdgeInsets
-                                                      .symmetric(vertical: 5),
-                                                  child: SingleChildScrollView(
-                                                    scrollDirection:
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          vertical: 5),
+                                                      child: SingleChildScrollView(
+                                                        scrollDirection:
                                                         Axis.horizontal,
-                                                    // ✅ prevents overflow
-                                                    child: Row(
-                                                      crossAxisAlignment:
+                                                        // ✅ prevents overflow
+                                                        child: Row(
+                                                          crossAxisAlignment:
                                                           CrossAxisAlignment
                                                               .center,
-                                                      children: [
-                                                        // ---------- SOV FLOW ----------
-                                                        if (widget.sovId
-                                                            .isNotEmpty) ...[
-                                                          InkWell(
-                                                            onTap: () {
-                                                              if (!bottomsheetopened) {
-                                                                Navigator.pop(
-                                                                    context);
-                                                                Navigator.pop(
-                                                                    context);
-                                                              }
-                                                            },
-                                                            child: Text(
-                                                              widget.sovName ??
-                                                                  "",
-                                                              style:
+                                                          children: [
+                                                            // ---------- SOV FLOW ----------
+                                                            if (widget.sovId
+                                                                .isNotEmpty) ...[
+                                                              InkWell(
+                                                                onTap: () {
+                                                                  if (!bottomsheetopened) {
+                                                                    Navigator
+                                                                        .pop(
+                                                                        context);
+                                                                    Navigator
+                                                                        .pop(
+                                                                        context);
+                                                                  }
+                                                                },
+                                                                child: Text(
+                                                                  widget
+                                                                      .sovName ??
+                                                                      "",
+                                                                  style:
                                                                   const TextStyle(
-                                                                fontSize: 14,
-                                                                color: Colors
-                                                                    .white60,
-                                                              ),
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                            ),
-                                                          ),
-                                                          const Text(
-                                                            ' > ',
-                                                            style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70),
-                                                          ),
-                                                          InkWell(
-                                                            onTap: () {
-                                                              if (!bottomsheetopened) {
-                                                                Navigator.pop(
-                                                                    context);
-                                                              }
-                                                            },
-                                                            child: Text(
-                                                              widget.locationName ??
-                                                                  "",
-                                                              style:
-                                                                  const TextStyle(
-                                                                fontSize: 14,
-                                                                color: Colors
-                                                                    .white60,
-                                                              ),
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                            ),
-                                                          ),
-                                                          const Text(
-                                                            ' > ',
-                                                            style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70),
-                                                          ),
-                                                          const Text(
-                                                            'Location Profile',
-                                                            style: TextStyle(
-                                                                fontSize: 14,
-                                                                color: Colors
-                                                                    .white),
-                                                          ),
-                                                        ]
-
-                                                        // ---------- ACCOUNT FLOW ----------
-                                                        else ...[
-                                                          InkWell(
-                                                            onTap: () {
-                                                              if (!bottomsheetopened) {
-                                                                Navigator
-                                                                    .pushAndRemoveUntil(
-                                                                  context,
-                                                                  MaterialPageRoute(
-                                                                      builder:
-                                                                          (_) =>
-                                                                              AccountListScreen()),
-                                                                  (route) =>
-                                                                      false,
-                                                                );
-                                                              }
-                                                            },
-                                                            child: Text(
-                                                              widget.accountName ??
-                                                                  "",
-                                                              style:
-                                                                  const TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70,
-                                                              ),
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                            ),
-                                                          ),
-                                                          const Text(
-                                                            ' > ',
-                                                            style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70),
-                                                          ),
-                                                          InkWell(
-                                                            onTap: () {
-                                                              if (!bottomsheetopened) {
-                                                                Navigator
-                                                                    .pushAndRemoveUntil(
-                                                                  context,
-                                                                  MaterialPageRoute(
-                                                                    builder: (_) =>
-                                                                        SubAccountListScreen(
-                                                                      accountId:
-                                                                          widget.accountId ??
-                                                                              "",
-                                                                      accountName:
-                                                                          widget.subAccountName ??
-                                                                              "",
-                                                                    ),
+                                                                    fontSize: 14,
+                                                                    color: Colors
+                                                                        .white60,
                                                                   ),
-                                                                  (route) =>
-                                                                      false,
-                                                                );
-                                                              }
-                                                            },
-                                                            child: Text(
-                                                              widget.subAccountName ??
-                                                                  "",
-                                                              style:
-                                                                  const TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70,
-                                                              ),
-                                                              overflow:
+                                                                  overflow:
                                                                   TextOverflow
                                                                       .ellipsis,
-                                                            ),
-                                                          ),
-                                                          const Text(
-                                                            ' > ',
-                                                            style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70),
-                                                          ),
-                                                          InkWell(
-                                                            onTap: () {
-                                                              if (!bottomsheetopened) {
-                                                                Navigator.pop(
-                                                                    context);
-                                                              }
-                                                            },
-                                                            child: Text(
-                                                              '${locationProfileProvider.locationProfile?.finalAddress?.locationName ?? ''}',
-                                                              style:
-                                                                  const TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white60,
+                                                                ),
                                                               ),
-                                                              overflow:
+                                                              const Text(
+                                                                ' > ',
+                                                                style: TextStyle(
+                                                                    fontSize: 12,
+                                                                    color: Colors
+                                                                        .white70),
+                                                              ),
+                                                              InkWell(
+                                                                onTap: () {
+                                                                  if (!bottomsheetopened) {
+                                                                    Navigator
+                                                                        .pop(
+                                                                        context);
+                                                                  }
+                                                                },
+                                                                child: Text(
+                                                                  widget
+                                                                      .locationName ??
+                                                                      "",
+                                                                  style:
+                                                                  const TextStyle(
+                                                                    fontSize: 14,
+                                                                    color: Colors
+                                                                        .white60,
+                                                                  ),
+                                                                  overflow:
                                                                   TextOverflow
                                                                       .ellipsis,
-                                                            ),
-                                                          ),
-                                                          const Text(
-                                                            ' > ',
-                                                            style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white70),
-                                                          ),
-                                                          const Text(
-                                                            'Location Profile',
-                                                            style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Colors
-                                                                    .white),
-                                                          ),
-                                                        ],
-                                                      ],
+                                                                ),
+                                                              ),
+                                                              const Text(
+                                                                ' > ',
+                                                                style: TextStyle(
+                                                                    fontSize: 12,
+                                                                    color: Colors
+                                                                        .white70),
+                                                              ),
+                                                              const Text(
+                                                                'Location Profile',
+                                                                style: TextStyle(
+                                                                    fontSize: 14,
+                                                                    color: Colors
+                                                                        .white),
+                                                              ),
+                                                            ]
+
+                                                            // ---------- ACCOUNT FLOW ----------
+                                                            else
+                                                              ...[
+                                                                InkWell(
+                                                                  onTap: () {
+                                                                    if (!bottomsheetopened) {
+                                                                      Navigator
+                                                                          .pushAndRemoveUntil(
+                                                                        context,
+                                                                        MaterialPageRoute(
+                                                                            builder:
+                                                                                (
+                                                                                _) =>
+                                                                                AccountListScreen()),
+                                                                            (
+                                                                            route) =>
+                                                                        false,
+                                                                      );
+                                                                    }
+                                                                  },
+                                                                  child: Text(
+                                                                    widget
+                                                                        .accountName ??
+                                                                        "",
+                                                                    style:
+                                                                    const TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white70,
+                                                                    ),
+                                                                    overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                  ),
+                                                                ),
+                                                                const Text(
+                                                                  ' > ',
+                                                                  style: TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white70),
+                                                                ),
+                                                                InkWell(
+                                                                  onTap: () {
+                                                                    if (!bottomsheetopened) {
+                                                                      Navigator
+                                                                          .pushAndRemoveUntil(
+                                                                        context,
+                                                                        MaterialPageRoute(
+                                                                          builder: (
+                                                                              _) =>
+                                                                              SubAccountListScreen(
+                                                                                accountId:
+                                                                                widget
+                                                                                    .accountId ??
+                                                                                    "",
+                                                                                accountName:
+                                                                                widget
+                                                                                    .subAccountName ??
+                                                                                    "",
+                                                                              ),
+                                                                        ),
+                                                                            (
+                                                                            route) =>
+                                                                        false,
+                                                                      );
+                                                                    }
+                                                                  },
+                                                                  child: Text(
+                                                                    widget
+                                                                        .subAccountName ??
+                                                                        "",
+                                                                    style:
+                                                                    const TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white70,
+                                                                    ),
+                                                                    overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                  ),
+                                                                ),
+                                                                const Text(
+                                                                  ' > ',
+                                                                  style: TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white70),
+                                                                ),
+                                                                InkWell(
+                                                                  onTap: () {
+                                                                    if (!bottomsheetopened) {
+                                                                      Navigator
+                                                                          .pop(
+                                                                          context);
+                                                                    }
+                                                                  },
+                                                                  child: Text(
+                                                                    '${locationProfileProvider
+                                                                        .locationProfile
+                                                                        ?.finalAddress
+                                                                        ?.locationName ??
+                                                                        ''}',
+                                                                    style:
+                                                                    const TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white60,
+                                                                    ),
+                                                                    overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                  ),
+                                                                ),
+                                                                const Text(
+                                                                  ' > ',
+                                                                  style: TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white70),
+                                                                ),
+                                                                const Text(
+                                                                  'Location Profile',
+                                                                  style: TextStyle(
+                                                                      fontSize: 12,
+                                                                      color: Colors
+                                                                          .white),
+                                                                ),
+                                                              ],
+                                                          ],
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
+                                                ],
                                               ),
-                                            ],
-                                          ),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
                                                       CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      '${locationProfileProvider.locationProfile?.finalAddress?.locationName ?? ''} ${formatLocationText((int.tryParse(widget.page) ?? 1), (int.tryParse(widget.totalPages!) ?? 1))}',
-                                                      style: typography.H6
-                                                          .copyWith(
+                                                      children: [
+                                                        Text(
+                                                          '${locationProfileProvider
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.locationName ??
+                                                              ''} ${formatLocationText(
+                                                              (int.tryParse(
+                                                                  widget
+                                                                      .page) ??
+                                                                  1),
+                                                              (int.tryParse(
+                                                                  widget
+                                                                      .totalPages!) ??
+                                                                  1))}',
+                                                          style: typography.H6
+                                                              .copyWith(
                                                               height: 1.0),
-                                                      overflow: TextOverflow
-                                                          .ellipsis, // Handle overflow
-                                                    ),
-                                                    SizedBox(
-                                                        height:
+                                                          overflow: TextOverflow
+                                                              .ellipsis, // Handle overflow
+                                                        ),
+                                                        SizedBox(
+                                                            height:
                                                             CustomSpacing.two),
-                                                    Text(
-                                                      locationProfileProvider
+                                                        Text(
+                                                          locationProfileProvider
                                                               .locationProfile
                                                               ?.finalAddress
                                                               ?.address ??
-                                                          '',
-                                                      maxLines: 2,
-                                                      style: typography
-                                                          .Subtitle2.copyWith(
-                                                        fontWeight:
+                                                              '',
+                                                          maxLines: 2,
+                                                          style: typography
+                                                              .Subtitle2
+                                                              .copyWith(
+                                                            fontWeight:
                                                             FontWeight.w500,
-                                                        color: AppColors
-                                                            .primaryMain,
-                                                      ),
-                                                      overflow:
+                                                            color: AppColors
+                                                                .primaryMain,
+                                                          ),
+                                                          overflow:
                                                           TextOverflow.ellipsis,
+                                                        ),
+                                                      ],
                                                     ),
-                                                  ],
-                                                ),
-                                              ),
-                                              IconButton(
-                                                icon: Icon(
-                                                  Icons.edit,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .primary,
-                                                ),
-                                                onPressed: () async {
-                                                  final locationProfile =
-                                                      locationProfileProvider
-                                                          .locationProfile;
+                                                  ),
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      Icons.edit,
+                                                      color: Theme
+                                                          .of(context)
+                                                          .colorScheme
+                                                          .primary,
+                                                    ),
+                                                    onPressed: () async {
+                                                      final locationProfile =
+                                                          locationProfileProvider
+                                                              .locationProfile;
 
-                                                  if (locationProfile == null)
-                                                    return;
+                                                      if (locationProfile ==
+                                                          null)
+                                                        return;
 
-                                                  final score = locationProfile
-                                                      .finalAddress?.score;
-                                                  print(score);
+                                                      final score = locationProfile
+                                                          .finalAddress?.score;
+                                                      print(score);
 
-                                                  /// 🔹 CASE 1: Score == 5 → Edit name only
-                                                  if (score.toString() == "5") {
-                                                    _editName(
-                                                        locationProfileProvider);
-                                                    return;
-                                                  }
+                                                      /// 🔹 CASE 1: Score == 5 → Edit name only
+                                                      if (score.toString() ==
+                                                          "5") {
+                                                        _editName(
+                                                            locationProfileProvider);
+                                                        return;
+                                                      }
 
-                                                  /// 🔹 CASE 2: Full edit
-                                                  final value =
+                                                      /// 🔹 CASE 2: Full edit
+                                                      final value =
                                                       await Navigator.of(
-                                                              context)
+                                                          context)
                                                           .push(
-                                                    MaterialPageRoute(
-                                                      builder: (_) =>
-                                                          AddLocationScreen(
-                                                        accountId:
-                                                            widget.accountId,
-                                                        subAccountId:
-                                                            widget.subAccountId,
-                                                        sovId: widget.sovId,
-                                                        accountName:
-                                                            widget.accountName,
-                                                        subAccountName: widget
-                                                            .subAccountName,
-                                                        sovName: widget.sovName,
-                                                        locationId:
-                                                            locationProfile.id,
-                                                        // nullable-safe
-                                                        locationName: locationProfile
-                                                                .finalAddress
-                                                                ?.locationName ??
-                                                            "",
-                                                        locationIdForRef:
-                                                            locationProfile
+                                                        MaterialPageRoute(
+                                                          builder: (_) =>
+                                                              AddLocationScreen(
+                                                                accountId:
+                                                                widget
+                                                                    .accountId,
+                                                                subAccountId:
+                                                                widget
+                                                                    .subAccountId,
+                                                                sovId: widget
+                                                                    .sovId,
+                                                                accountName:
+                                                                widget
+                                                                    .accountName,
+                                                                subAccountName: widget
+                                                                    .subAccountName,
+                                                                sovName: widget
+                                                                    .sovName,
+                                                                locationId:
+                                                                locationProfile
+                                                                    .id,
+                                                                // nullable-safe
+                                                                locationName: locationProfile
+                                                                    .finalAddress
+                                                                    ?.locationName ??
+                                                                    "",
+                                                                locationIdForRef:
+                                                                locationProfile
                                                                     .finalAddress
                                                                     ?.locationIdForRef ??
-                                                                "",
-                                                        searchQuery: widget
-                                                                .searchQuery ??
-                                                            "",
-                                                        page: widget.page,
-                                                        totalPages: widget
+                                                                    "",
+                                                                searchQuery: widget
+                                                                    .searchQuery ??
+                                                                    "",
+                                                                page: widget
+                                                                    .page,
+                                                                totalPages: widget
                                                                     .locationId
                                                                     ?.isNotEmpty ==
-                                                                true
-                                                            ? ((locationProfileProvider
-                                                                            .resetTotalPage ??
-                                                                        1) -
+                                                                    true
+                                                                    ? ((locationProfileProvider
+                                                                    .resetTotalPage ??
+                                                                    1) -
                                                                     1)
-                                                                .toString()
-                                                            : widget.totalPages,
-                                                      ),
-                                                    ),
-                                                  );
+                                                                    .toString()
+                                                                    : widget
+                                                                    .totalPages,
+                                                              ),
+                                                        ),
+                                                      );
 
-                                                  if (value != null) {
-                                                    _refreshData();
-                                                  }
-                                                },
+                                                      if (value != null) {
+                                                        _refreshData();
+                                                      }
+                                                    },
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ),
-                                        ],
-                                      ),
-                                    ),
+                                        ),
 
-                                    // Right Column
-                                    Column(
-                                      children: [
-                                        SizedBox(height: CustomSpacing.four),
+                                        // Right Column
+                                        Column(
+                                          children: [
+                                            SizedBox(
+                                                height: CustomSpacing.four),
+                                          ],
+                                        ),
                                       ],
                                     ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(
-                                height: CustomSpacing.two,
-                              ),
-                              // Container(
-                              //   padding: EdgeInsets.only(left: 16, right: 24),
-                              //   child: Row(
-                              //     children: [
-                              //       Text(
-                              //         LanguageService.getTranslated(
-                              //             context, "listing_maps_ratings"),
-                              //       ),
-                              //       SizedBox(width: 3),
-                              //       InkWell(
-                              //           onTap: () {
-                              //             bottomsheetopened != true
-                              //                 ? showDialog(
-                              //                     context: context,
-                              //                     builder: (context) => GeocodingDialog(
-                              //                         title: tabIndex == 0
-                              //                             ? "Geocoding Score Info"
-                              //                             : tabIndex == 1
-                              //                                 ? "Hazard Score Info"
-                              //                                 : "Data Completeness Info",
-                              //                         status: true),
-                              //                   )
-                              //                 : null;
-                              //           },
-                              //           child: Icon(Icons.info,
-                              //               color: Colors.lightBlueAccent))
-                              //     ],
-                              //   ),
-                              // ),
-                              Padding(
-                                padding: EdgeInsets.only(left: 16, right: 24),
-                                child: Row(
-                                  mainAxisAlignment:
+                                  ),
+                                  SizedBox(
+                                    height: CustomSpacing.two,
+                                  ),
+                                  // Container(
+                                  //   padding: EdgeInsets.only(left: 16, right: 24),
+                                  //   child: Row(
+                                  //     children: [
+                                  //       Text(
+                                  //         LanguageService.getTranslated(
+                                  //             context, "listing_maps_ratings"),
+                                  //       ),
+                                  //       SizedBox(width: 3),
+                                  //       InkWell(
+                                  //           onTap: () {
+                                  //             bottomsheetopened != true
+                                  //                 ? showDialog(
+                                  //                     context: context,
+                                  //                     builder: (context) => GeocodingDialog(
+                                  //                         title: tabIndex == 0
+                                  //                             ? "Geocoding Score Info"
+                                  //                             : tabIndex == 1
+                                  //                                 ? "Hazard Score Info"
+                                  //                                 : "Data Completeness Info",
+                                  //                         status: true),
+                                  //                   )
+                                  //                 : null;
+                                  //           },
+                                  //           child: Icon(Icons.info,
+                                  //               color: Colors.lightBlueAccent))
+                                  //     ],
+                                  //   ),
+                                  // ),
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                        left: 16, right: 24),
+                                    child: Row(
+                                      mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    tabIndex == 0 || tabIndex == 1
-                                        ? Consumer2<MyLocationListProvider,
+                                      crossAxisAlignment: CrossAxisAlignment
+                                          .center,
+                                      children: [
+                                        tabIndex == 0 || tabIndex == 1
+                                            ? Consumer2<MyLocationListProvider,
                                             SubaccountParameterProvider>(
-                                            builder: (context,
-                                                locationProfileProvider,
-                                                provider,
-                                                child) {
-                                              dynamic rawScore;
+                                          builder: (context,
+                                              locationProfileProvider,
+                                              provider,
+                                              child) {
+                                            dynamic rawScore;
 
-                                              try {
-                                                if (tabIndex == 0) {
-                                                  rawScore =
-                                                      locationProfileProvider
-                                                              .locationProfile
-                                                              ?.geocodingScore ??
-                                                          1;
-                                                } else if (tabIndex == 1) {
-                                                  rawScore =
-                                                      locationProfileProvider
-                                                              .locationProfile
-                                                              ?.overallScore ??
-                                                          5;
-                                                  // if (rawScore == 0)
-                                                  //   rawScore = 5;
-                                                } else {
-                                                  rawScore =
-                                                      locationProfileProvider
-                                                              .locationProfile
-                                                              ?.dataCompleteness ??
-                                                          1;
+                                            try {
+                                              if (tabIndex == 0) {
+                                                rawScore =
+                                                    locationProfileProvider
+                                                        .locationProfile
+                                                        ?.geocodingScore ??
+                                                        1;
+                                              } else if (tabIndex == 1) {
+                                                rawScore =
+                                                    locationProfileProvider
+                                                        .locationProfile
+                                                        ?.overallScore ??
+                                                        5;
+                                                // if (rawScore == 0)
+                                                //   rawScore = 5;
+                                              } else {
+                                                rawScore =
+                                                    locationProfileProvider
+                                                        .locationProfile
+                                                        ?.dataCompleteness ??
+                                                        1;
 
-                                                  if (provider.updatedScore !=
-                                                      null) {
-                                                    rawScore =
-                                                        provider.updatedScore;
-                                                  }
+                                                if (provider.updatedScore !=
+                                                    null) {
+                                                  rawScore =
+                                                      provider.updatedScore;
                                                 }
-                                              } catch (_) {
-                                                rawScore == 0 ? 5 : 1;
                                               }
-                                              final int rating = normalizeScore(
-                                                  rawScore); // for color & bars
-                                              final String ratingText =
-                                                  formatScoreText(
-                                                      rawScore); // for text
+                                            } catch (_) {
+                                              rawScore == 0 ? 5 : 1;
+                                            }
+                                            final int rating = normalizeScore(
+                                                rawScore); // for color & bars
+                                            final String ratingText =
+                                            formatScoreText(
+                                                rawScore); // for text
 
-                                              return Row(
+                                            return Row(
+                                              children: [
+                                                VerticalBarIndicator(
+                                                  score: (rawScore is num
+                                                      ? (rawScore == 0
+                                                      ? 5.0
+                                                      : rawScore
+                                                      .toDouble())
+                                                      : (double.tryParse(
+                                                      rawScore
+                                                          .toString()) ==
+                                                      0
+                                                      ? 5.0
+                                                      : double.tryParse(
+                                                      rawScore
+                                                          .toString()) ??
+                                                      rating
+                                                          .toDouble())),
+                                                ),
+
+                                                const SizedBox(width: 8),
+                                                // Text(rawScore),
+
+                                                rating == 5 ||
+                                                    int.parse(rawScore
+                                                        .toString()) ==
+                                                        0
+                                                    ? SvgPicture.asset(
+                                                  'assets/images/certified_five.svg',
+                                                  width: 24,
+                                                  height: 24,
+                                                )
+                                                    : Container(
+                                                  width: 22,
+                                                  height: 22,
+                                                  decoration:
+                                                  BoxDecoration(
+                                                    color: scoreColors[
+                                                    rating],
+                                                    shape:
+                                                    BoxShape.circle,
+                                                  ),
+                                                  alignment:
+                                                  Alignment.center,
+                                                  child: Text(
+                                                    rating.toString(),
+                                                    textAlign: TextAlign
+                                                        .center,
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                      FontWeight
+                                                          .bold,
+                                                      fontSize: 11,
+                                                      color: ThemeData
+                                                          .estimateBrightnessForColor(
+                                                          scoreColors[
+                                                          rating]) ==
+                                                          Brightness
+                                                              .dark
+                                                          ? Colors.white
+                                                          : Colors
+                                                          .black,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            );
+                                          },
+                                        )
+                                            : Consumer2<MyLocationListProvider,
+                                            SubaccountParameterProvider>(
+                                          builder: (context, locationProvider,
+                                              paramProvider, child) {
+                                            double rawScore = 1;
+
+                                            try {
+                                              if (tabIndex == 0) {
+                                                rawScore = (locationProvider
+                                                    .locationProfile
+                                                    ?.geocodingScore ??
+                                                    1)
+                                                    .toDouble();
+                                              } else if (tabIndex == 1) {
+                                                rawScore = (locationProvider
+                                                    .locationProfile
+                                                    ?.overallScore ??
+                                                    1)
+                                                    .toDouble();
+                                                if (rawScore == 0)
+                                                  rawScore = 1;
+                                              } else if (tabIndex == 2) {
+                                                final apiScore = (locationProvider
+                                                    .locationProfile
+                                                    ?.dataCompleteness ??
+                                                    1)
+                                                    .toDouble();
+
+                                                /// ⭐ Use updatedScore ONLY if available & greater
+                                                if (paramProvider
+                                                    .updatedScore !=
+                                                    null &&
+                                                    paramProvider
+                                                        .updatedScore! >
+                                                        apiScore) {
+                                                  rawScore = paramProvider
+                                                      .updatedScore!
+                                                      .toDouble();
+                                                } else {
+                                                  rawScore = apiScore == 0
+                                                      ? 1
+                                                      : apiScore;
+                                                }
+                                              }
+                                            } catch (_) {
+                                              rawScore = 1;
+                                            }
+
+                                            final int rating =
+                                            normalizeScore(rawScore);
+                                            final int colorIndex =
+                                            scoreToColorIndex(rawScore);
+
+                                            return RepaintBoundary(
+                                              child: Row(
                                                 children: [
                                                   VerticalBarIndicator(
-                                                    score: (rawScore is num
-                                                        ? (rawScore == 0
-                                                            ? 5.0
-                                                            : rawScore
-                                                                .toDouble())
-                                                        : (double.tryParse(rawScore
-                                                                    .toString()) ==
-                                                                0
-                                                            ? 5.0
-                                                            : double.tryParse(
-                                                                    rawScore
-                                                                        .toString()) ??
-                                                                rating
-                                                                    .toDouble())),
-                                                  ),
-
+                                                      score: rawScore),
                                                   const SizedBox(width: 8),
-                                                  // Text(rawScore),
-
-                                                  rating == 5 ||
-                                                          int.parse(rawScore
-                                                                  .toString()) ==
-                                                              0
+                                                  rawScore == 5
                                                       ? SvgPicture.asset(
-                                                          'assets/images/certified_five.svg',
-                                                          width: 24,
-                                                          height: 24,
-                                                        )
+                                                    'assets/images/certified_five.svg',
+                                                    width: 24,
+                                                    height: 24,
+                                                  )
                                                       : Container(
-                                                          width: 22,
-                                                          height: 22,
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: scoreColors[
-                                                                rating],
-                                                            shape:
-                                                                BoxShape.circle,
+                                                    width: 22,
+                                                    height: 22,
+                                                    decoration:
+                                                    BoxDecoration(
+                                                      color: scoreColors[
+                                                      colorIndex],
+                                                      shape: BoxShape
+                                                          .circle,
+                                                    ),
+                                                    alignment: Alignment
+                                                        .center,
+                                                    child: Text(
+                                                      rawScore.toString() ==
+                                                          "1.0"
+                                                          ? '1'
+                                                          : rawScore
+                                                          .toString() ==
+                                                          "2.0"
+                                                          ? '2'
+                                                          : rawScore
+                                                          .toString() ==
+                                                          "3.0"
+                                                          ? '3'
+                                                          : rawScore
+                                                          .toString() == "4.0"
+                                                          ? '4'
+                                                          : rawScore.toString(),
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                        FontWeight
+                                                            .bold,
+                                                        fontSize: 11,
+                                                        color: ThemeData
+                                                            .estimateBrightnessForColor(
+                                                            scoreColors[
+                                                            colorIndex]) ==
+                                                            Brightness
+                                                                .dark
+                                                            ? Colors
+                                                            .white
+                                                            : Colors
+                                                            .black,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                        InkWell(
+                                            onTap: () {
+                                              bottomsheetopened != true
+                                                  ? showDialog(
+                                                context: context,
+                                                builder: (context) =>
+                                                    GeocodingDialog(
+                                                        title: tabIndex == 0
+                                                            ? "Geocoding Score Info"
+                                                            : tabIndex == 1
+                                                            ? "Hazard Score Info"
+                                                            : "Data Completeness Info",
+                                                        status: true),
+                                              )
+                                                  : null;
+                                            },
+                                            child: Icon(Icons.info,
+                                                color: Colors.lightBlueAccent))
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    height: tabIndex == 0
+                                        ? MediaQuery
+                                        .of(context)
+                                        .size
+                                        .height * 0.70
+                                        : MediaQuery
+                                        .of(context)
+                                        .size
+                                        .height * 0.80,
+                                    child: DefaultTabController(
+                                      length: _tabController!.length,
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment
+                                            .start,
+                                        crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                        children: [
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: TabBar(
+                                              controller: _tabController,
+                                              isScrollable: true,
+                                              tabAlignment: TabAlignment.start,
+                                              labelPadding: EdgeInsets.zero,
+                                              indicatorPadding: EdgeInsets.zero,
+                                              indicatorSize:
+                                              TabBarIndicatorSize.label,
+                                              onTap: (index) {
+                                                if (bottomsheetopened ||
+                                                    index >= 3)
+                                                  return;
+                                                setState(() =>
+                                                tabIndex = index);
+                                              },
+                                              tabs: [
+                                                Tab(
+                                                  child: Padding(
+                                                    padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 20),
+                                                    child: Text(
+                                                      LanguageService
+                                                          .getTranslated(
+                                                          context, "geocoding"),
+                                                    ),
+                                                  ),
+                                                ),
+                                                Tab(
+                                                  child: Padding(
+                                                    padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 20),
+                                                    child: Text(
+                                                      LanguageService
+                                                          .getTranslated(
+                                                          context,
+                                                          "hazard_score"),
+                                                    ),
+                                                  ),
+                                                ),
+                                                Tab(
+                                                  child: Padding(
+                                                    padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 20),
+                                                    child: Text(
+                                                      LanguageService
+                                                          .getTranslated(
+                                                          context,
+                                                          "data_completeness"),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: RepaintBoundary(
+                                              child: TabBarView(
+                                                controller: _tabController,
+                                                physics:
+                                                NeverScrollableScrollPhysics(),
+                                                children: [
+                                                  _geocodingScore(),
+                                                  Consumer<
+                                                      MyLocationListProvider>(
+                                                    builder: (context,
+                                                        locationProfileProvider,
+                                                        child) {
+                                                      return SizedBox(
+                                                        child:
+                                                        locationProfileProvider
+                                                            .isLoading
+                                                            ? const Center(
+                                                          child:
+                                                          RepaintBoundary(
+                                                            child:
+                                                            CircularProgressIndicator(),
                                                           ),
-                                                          alignment:
-                                                              Alignment.center,
-                                                          child: Text(
-                                                            rating.toString(),
-                                                            textAlign: TextAlign
-                                                                .center,
-                                                            style: TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold,
-                                                              fontSize: 11,
-                                                              color: ThemeData.estimateBrightnessForColor(
-                                                                          scoreColors[
-                                                                              rating]) ==
-                                                                      Brightness
-                                                                          .dark
-                                                                  ? Colors.white
-                                                                  : Colors
-                                                                      .black,
+                                                        )
+                                                            : RepaintBoundary(
+                                                          child:
+                                                          SingleChildScrollView(
+                                                            child:
+                                                            HazardsSectionPage(
+                                                              hazards: locationProfileProvider
+                                                                  .locationProfile
+                                                                  ?.hazard ??
+                                                                  {},
                                                             ),
                                                           ),
                                                         ),
-                                                ],
-                                              );
-                                            },
-                                          )
-                                        : Consumer2<MyLocationListProvider,
-                                            SubaccountParameterProvider>(
-                                            builder: (context, locationProvider,
-                                                paramProvider, child) {
-                                              double rawScore = 1;
+                                                      );
+                                                    },
+                                                  ),
 
-                                              try {
-                                                if (tabIndex == 0) {
-                                                  rawScore = (locationProvider
-                                                              .locationProfile
-                                                              ?.geocodingScore ??
-                                                          1)
-                                                      .toDouble();
-                                                } else if (tabIndex == 1) {
-                                                  rawScore = (locationProvider
-                                                              .locationProfile
-                                                              ?.overallScore ??
-                                                          1)
-                                                      .toDouble();
-                                                  if (rawScore == 0)
-                                                    rawScore = 1;
-                                                } else if (tabIndex == 2) {
-                                                  final apiScore = (locationProvider
-                                                              .locationProfile
-                                                              ?.dataCompleteness ??
-                                                          1)
-                                                      .toDouble();
-
-                                                  /// ⭐ Use updatedScore ONLY if available & greater
-                                                  if (paramProvider
-                                                              .updatedScore !=
-                                                          null &&
-                                                      paramProvider
-                                                              .updatedScore! >
-                                                          apiScore) {
-                                                    rawScore = paramProvider
-                                                        .updatedScore!
-                                                        .toDouble();
-                                                  } else {
-                                                    rawScore = apiScore == 0
-                                                        ? 1
-                                                        : apiScore;
-                                                  }
-                                                }
-                                              } catch (_) {
-                                                rawScore = 1;
-                                              }
-
-                                              final int rating =
-                                                  normalizeScore(rawScore);
-                                              final int colorIndex =
-                                                  scoreToColorIndex(rawScore);
-
-                                              return RepaintBoundary(
-                                                child: Row(
-                                                  children: [
-                                                    VerticalBarIndicator(
-                                                        score: rawScore),
-                                                    const SizedBox(width: 8),
-                                                    rawScore == 5
-                                                        ? SvgPicture.asset(
-                                                            'assets/images/certified_five.svg',
-                                                            width: 24,
-                                                            height: 24,
-                                                          )
-                                                        : Container(
-                                                            width: 22,
-                                                            height: 22,
-                                                            decoration:
-                                                                BoxDecoration(
-                                                              color: scoreColors[
-                                                                  colorIndex],
-                                                              shape: BoxShape
-                                                                  .circle,
-                                                            ),
-                                                            alignment: Alignment
-                                                                .center,
-                                                            child: Text(
-                                                              rawScore.toString() ==
-                                                                      "1.0"
-                                                                  ? '1'
-                                                                  : rawScore.toString() ==
-                                                                          "2.0"
-                                                                      ? '2'
-                                                                      : rawScore.toString() ==
-                                                                              "3.0"
-                                                                          ? '3'
-                                                                          : rawScore.toString() == "4.0"
-                                                                              ? '4'
-                                                                              : rawScore.toString(),
-                                                              style: TextStyle(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                                fontSize: 11,
-                                                                color: ThemeData.estimateBrightnessForColor(scoreColors[
-                                                                            colorIndex]) ==
-                                                                        Brightness
-                                                                            .dark
-                                                                    ? Colors
-                                                                        .white
-                                                                    : Colors
-                                                                        .black,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                  ],
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                    InkWell(
-                                        onTap: () {
-                                          bottomsheetopened != true
-                                              ? showDialog(
-                                                  context: context,
-                                                  builder: (context) => GeocodingDialog(
-                                                      title: tabIndex == 0
-                                                          ? "Geocoding Score Info"
-                                                          : tabIndex == 1
-                                                              ? "Hazard Score Info"
-                                                              : "Data Completeness Info",
-                                                      status: true),
-                                                )
-                                              : null;
-                                        },
-                                        child: Icon(Icons.info,
-                                            color: Colors.lightBlueAccent))
-                                  ],
-                                ),
-                              ),
-                              SizedBox(
-                                height: tabIndex == 0
-                                    ? MediaQuery.of(context).size.height * 0.70
-                                    : MediaQuery.of(context).size.height * 0.80,
-                                child: DefaultTabController(
-                                  length: _tabController!.length,
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.start,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TabBar(
-                                          controller: _tabController,
-                                          isScrollable: true,
-                                          tabAlignment: TabAlignment.start,
-                                          labelPadding: EdgeInsets.zero,
-                                          indicatorPadding: EdgeInsets.zero,
-                                          indicatorSize:
-                                              TabBarIndicatorSize.label,
-                                          onTap: (index) {
-                                            if (bottomsheetopened || index >= 3)
-                                              return;
-                                            setState(() => tabIndex = index);
-                                          },
-                                          tabs: [
-                                            Tab(
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 20),
-                                                child: Text(
-                                                  LanguageService.getTranslated(
-                                                      context, "geocoding"),
-                                                ),
-                                              ),
-                                            ),
-                                            Tab(
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 20),
-                                                child: Text(
-                                                  LanguageService.getTranslated(
-                                                      context, "hazard_score"),
-                                                ),
-                                              ),
-                                            ),
-                                            Tab(
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 20),
-                                                child: Text(
-                                                  LanguageService.getTranslated(
-                                                      context,
-                                                      "data_completeness"),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: RepaintBoundary(
-                                          child: TabBarView(
-                                            controller: _tabController,
-                                            physics:
-                                                NeverScrollableScrollPhysics(),
-                                            children: [
-                                              _geocodingScore(),
-                                              Consumer<MyLocationListProvider>(
-                                                builder: (context,
-                                                    locationProfileProvider,
-                                                    child) {
-                                                  return SizedBox(
-                                                    child:
-                                                        locationProfileProvider
-                                                                .isLoading
-                                                            ? const Center(
-                                                                child:
-                                                                    RepaintBoundary(
-                                                                  child:
-                                                                      CircularProgressIndicator(),
-                                                                ),
-                                                              )
-                                                            : RepaintBoundary(
-                                                                child:
-                                                                    SingleChildScrollView(
-                                                                  child:
-                                                                      HazardsSectionPage(
-                                                                    hazards: locationProfileProvider
-                                                                            .locationProfile
-                                                                            ?.hazard ??
-                                                                        {},
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                  );
-                                                },
-                                              ),
-
-                                              /// 🔹 3. Data Tab
-                                              Consumer2<AccountListProvider,
-                                                  SubAccountListProvider>(
-                                                builder: (context,
-                                                    accountListProvider,
-                                                    subAccountListProvider,
-                                                    _) {
-                                                  if (accountListProvider
+                                                  /// 🔹 3. Data Tab
+                                                  Consumer2<AccountListProvider,
+                                                      SubAccountListProvider>(
+                                                    builder: (context,
+                                                        accountListProvider,
+                                                        subAccountListProvider,
+                                                        _) {
+                                                      if (accountListProvider
                                                           .isLoading ||
-                                                      subAccountListProvider
-                                                          .isLoading) {
-                                                    return const Center(
-                                                      child: RepaintBoundary(
-                                                        child:
+                                                          subAccountListProvider
+                                                              .isLoading) {
+                                                        return const Center(
+                                                          child: RepaintBoundary(
+                                                            child:
                                                             CircularProgressIndicator(),
-                                                      ),
-                                                    );
-                                                  }
+                                                          ),
+                                                        );
+                                                      }
 
-                                                  if (locationProfileProvider
+                                                      if (locationProfileProvider
                                                           .locationProfile ==
-                                                      null) {
-                                                    return const Center(
-                                                      child: RepaintBoundary(
-                                                        child:
+                                                          null) {
+                                                        return const Center(
+                                                          child: RepaintBoundary(
+                                                            child:
                                                             CircularProgressIndicator(),
-                                                      ),
-                                                    );
-                                                  }
+                                                          ),
+                                                        );
+                                                      }
 
-                                                  return RepaintBoundary(
-                                                    child: DataTab(
-                                                      accountName:
+                                                      return RepaintBoundary(
+                                                        child: DataTab(
+                                                          accountName:
                                                           locationProfileProvider
-                                                                  .locationProfile
-                                                                  ?.finalAddress
-                                                                  ?.accountName ??
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.accountName ??
                                                               "",
-                                                      accountId:
+                                                          accountId:
                                                           locationProfileProvider
-                                                                  .locationProfile
-                                                                  ?.finalAddress
-                                                                  ?.accountId ??
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.accountId ??
                                                               "",
-                                                      subaccountId:
+                                                          subaccountId:
                                                           locationProfileProvider
-                                                                  .locationProfile
-                                                                  ?.finalAddress
-                                                                  ?.subAccountId
-                                                                  ?.toString() ??
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.subAccountId
+                                                              ?.toString() ??
                                                               "",
-                                                      locationId:
+                                                          locationId:
                                                           locationProfileProvider
                                                               .locationProfile
                                                               ?.finalAddress
                                                               ?.locationId
                                                               ?.toString(),
-                                                      sovId: widget.sovId,
-                                                      campusId:
+                                                          sovId: widget.sovId,
+                                                          campusId:
                                                           locationProfileProvider
-                                                                  .locationProfile
-                                                                  ?.finalAddress
-                                                                  ?.campusId
-                                                                  ?.toString() ??
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.campusId
+                                                              ?.toString() ??
                                                               "",
-                                                      campusStatus: (locationProfileProvider
-                                                                  .locationProfile
-                                                                  ?.finalAddress
-                                                                  ?.placeTypes
-                                                                  ?.contains(
-                                                                      'premise') ==
+                                                          campusStatus: (locationProfileProvider
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.placeTypes
+                                                              ?.contains(
+                                                              'premise') ==
                                                               true &&
-                                                          (locationProfileProvider
+                                                              (locationProfileProvider
                                                                   .locationProfile
                                                                   ?.subdestinations
                                                                   ?.isNotEmpty ??
-                                                              false)),
-                                                    ),
-                                                  );
-                                                },
+                                                                  false)),
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                ],
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              _isBottomSheetExpanded
-                                  ? SizedBox(
-                                      width: double.infinity,
-                                      height: 300,
-                                      child: Stack(
-                                        children: [
-                                          BackdropFilter(
-                                            filter: ImageFilter.blur(
-                                                sigmaX: 5, sigmaY: 5),
-                                            child: Container(
-                                              color:
-                                                  Colors.black.withOpacity(0.2),
-                                              width: double.infinity,
-                                              height: double.infinity,
                                             ),
                                           ),
                                         ],
                                       ),
-                                    )
-                                  : Container(),
-                            ],
+                                    ),
+                                  ),
+                                  _isBottomSheetExpanded
+                                      ? SizedBox(
+                                    width: double.infinity,
+                                    height: 300,
+                                    child: Stack(
+                                      children: [
+                                        BackdropFilter(
+                                          filter: ImageFilter.blur(
+                                              sigmaX: 5, sigmaY: 5),
+                                          child: Container(
+                                            color:
+                                            Colors.black.withOpacity(0.2),
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                      : Container(),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  if (!_isBottomSheetFullScreen && tabIndex == 0)
-                    Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: RepaintBoundary(
-                          child: _buildBottomSheet(),
-                        )),
-                  if (_isBottomSheetFullScreen)
-                    Positioned.fill(
-                      child: _locationProfileBody(),
-                    ),
-                  if (_selectedMarker != null) _buildCustomInfoWindow(),
-                  // Positioned(
-                  //   bottom: 70, // adjust above SpeedDial
-                  //   right: 16,
-                  //   child: GestureDetector(
-                  //     onTap: () {
-                  //       showModalBottomSheet(
-                  //         context: context,
-                  //         isScrollControlled: true,
-                  //         useSafeArea: true,
-                  //         backgroundColor: Colors.transparent,
-                  //         builder: (_) => _ChatbotBottomSheet(
-                  //           locationId: locationProfileProvider
-                  //               .locationProfile?.finalAddress?.locationId
-                  //               .toString(),
-                  //         ),
-                  //       );
-                  //     },
-                  //     child: Container(
-                  //       padding:
-                  //           EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  //       decoration: BoxDecoration(
-                  //         color: Colors.black87,
-                  //         borderRadius: BorderRadius.circular(25),
-                  //         boxShadow: [
-                  //           BoxShadow(
-                  //             color: Colors.black26,
-                  //             blurRadius: 6,
-                  //           ),
-                  //         ],
-                  //       ),
-                  //       child: Row(
-                  //         mainAxisSize: MainAxisSize.min,
-                  //         children: [
-                  //           Text(
-                  //             "Need Help?",
-                  //             style: TextStyle(color: Colors.white),
-                  //           ),
-                  //           SizedBox(width: 8),
-                  //           CircleAvatar(
-                  //             radius: 16,
-                  //             backgroundColor: AppColors.primaryMain,
-                  //             child: Icon(Icons.smart_toy,
-                  //                 color: Colors.white, size: 18),
-                  //           )
-                  //         ],
-                  //       ),
-                  //     ),
-                  //   ),
-                  // ),
-                ],
+                      if (!_isBottomSheetFullScreen && tabIndex == 0)
+                        Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            child: RepaintBoundary(
+                              child: _buildBottomSheet(),
+                            )),
+                      if (_isBottomSheetFullScreen)
+                        Positioned.fill(
+                          child: _locationProfileBody(),
+                        ),
+                      if (_selectedMarker != null) _buildCustomInfoWindow(),
+                      // Positioned(
+                      //   bottom: 70, // adjust above SpeedDial
+                      //   right: 16,
+                      //   child: GestureDetector(
+                      //     onTap: () {
+                      //       showModalBottomSheet(
+                      //         context: context,
+                      //         isScrollControlled: true,
+                      //         useSafeArea: true,
+                      //         backgroundColor: Colors.transparent,
+                      //         builder: (_) => _ChatbotBottomSheet(
+                      //           locationId: locationProfileProvider
+                      //               .locationProfile?.finalAddress?.locationId
+                      //               .toString(),
+                      //         ),
+                      //       );
+                      //     },
+                      //     child: Container(
+                      //       padding:
+                      //           EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      //       decoration: BoxDecoration(
+                      //         color: Colors.black87,
+                      //         borderRadius: BorderRadius.circular(25),
+                      //         boxShadow: [
+                      //           BoxShadow(
+                      //             color: Colors.black26,
+                      //             blurRadius: 6,
+                      //           ),
+                      //         ],
+                      //       ),
+                      //       child: Row(
+                      //         mainAxisSize: MainAxisSize.min,
+                      //         children: [
+                      //           Text(
+                      //             "Need Help?",
+                      //             style: TextStyle(color: Colors.white),
+                      //           ),
+                      //           SizedBox(width: 8),
+                      //           CircleAvatar(
+                      //             radius: 16,
+                      //             backgroundColor: AppColors.primaryMain,
+                      //             child: Icon(Icons.smart_toy,
+                      //                 color: Colors.white, size: 18),
+                      //           )
+                      //         ],
+                      //       ),
+                      //     ),
+                      //   ),
+                      // ),
+                    ],
+                  );
+                }),
               );
-            }),
-          );
-        });
+            });
       }),
     );
   }
@@ -1931,7 +2018,7 @@ class _LocationProfileState extends State<LocationProfile>
     if (value == null) return '1';
 
     final double? parsed =
-        value is num ? value.toDouble() : double.tryParse(value.toString());
+    value is num ? value.toDouble() : double.tryParse(value.toString());
 
     if (parsed == null) return '1';
 
@@ -1947,7 +2034,9 @@ class _LocationProfileState extends State<LocationProfile>
         marker?.infoWindow.title?.contains("Subdestination") ?? false;
     var isAdded = marker?.infoWindow.snippet?.contains("Added") ?? false;
     String occupancy =
-        marker?.infoWindow.snippet?.split("Occupancy: ").last ?? "";
+        marker?.infoWindow.snippet
+            ?.split("Occupancy: ")
+            .last ?? "";
 
     return Positioned(
       left: 50,
@@ -1965,7 +2054,7 @@ class _LocationProfileState extends State<LocationProfile>
             Text(
               marker?.infoWindow.title ?? '',
               style:
-                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 4),
             Text(
@@ -1982,7 +2071,7 @@ class _LocationProfileState extends State<LocationProfile>
                       onPressed: () => _removeFromSOV(_selectedMarker!.value),
                       icon: Icon(Icons.delete, color: Colors.red),
                       label:
-                          Text('Remove', style: TextStyle(color: Colors.red)),
+                      Text('Remove', style: TextStyle(color: Colors.red)),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.black),
                     ),
@@ -1992,7 +2081,7 @@ class _LocationProfileState extends State<LocationProfile>
                           context,
                           listen: false);
                       if (provider.locationProfile?.finalAddress?.campusId ==
-                              null ||
+                          null ||
                           provider.locationProfile?.finalAddress?.campusId ==
                               '') {
                         _showAddToSOVDialog(
@@ -2001,7 +2090,7 @@ class _LocationProfileState extends State<LocationProfile>
                         _addToSOV(marker?.markerId.value ?? "",
                             occupancy: occupancy,
                             campusName: provider
-                                    .locationProfile?.finalAddress?.campusId ??
+                                .locationProfile?.finalAddress?.campusId ??
                                 "");
                       }
                     },
@@ -2009,7 +2098,7 @@ class _LocationProfileState extends State<LocationProfile>
                     label: Text('Add to SOV',
                         style: TextStyle(color: Colors.blue)),
                     style:
-                        ElevatedButton.styleFrom(backgroundColor: Colors.black),
+                    ElevatedButton.styleFrom(backgroundColor: Colors.black),
                   ),
                 ],
               ),
@@ -2022,7 +2111,7 @@ class _LocationProfileState extends State<LocationProfile>
 
   Future<Uint8List> createCustomMarkerBitmap(GlobalKey widgetKey) async {
     RenderRepaintBoundary boundary =
-        widgetKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    widgetKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
     var image = await boundary.toImage();
     ByteData? byteData = await image.toByteData(format: ImageByteFormat.png);
     return byteData!.buffer.asUint8List();
@@ -2037,272 +2126,310 @@ class _LocationProfileState extends State<LocationProfile>
       },
       child: Consumer<MyLocationListProvider>(
           builder: (context, locationProfileProvider, child) {
-        return AnimatedContainer(
-          duration: Duration(milliseconds: 300),
-          constraints: BoxConstraints(
-            maxHeight: _isBottomSheetExpanded
-                ? MediaQuery.of(context).size.height * 0.65
-                : 60,
-          ),
-          // height: _isBottomSheetExpanded ? 600 : 100,
-          decoration: BoxDecoration(
-            color: Colors.black,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            children: [
-              SizedBox(height: 2),
-              if (!_isBottomSheetExpanded && tabIndex == 0) ...[
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    SizedBox(height: 20),
-                    ListTile(
-                      title: Text(
-                        LanguageService.getTranslated(context, "view_info"),
-                        // '${widget.accountName}/${widget.subAccountName}-${widget.sovName}/${locationProfileProvider.locationProfile?.finalAddress?.locationIdForRef ?? ''}${formatLocationText((int.tryParse(widget.page) ?? 1) + 0, (int.tryParse(widget.totalPages!) ?? 1))}',
-                        style: typography.Subtitle1.copyWith(
-                            fontWeight: FontWeight.w800),
-                      ),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 16),
-                      trailing: IconButton(
-                        icon: Icon(_isBottomSheetExpanded
-                            ? Icons.keyboard_arrow_up
-                            : Icons.keyboard_arrow_down),
-                        onPressed: () {
-                          setState(() {
-                            _isBottomSheetExpanded = !_isBottomSheetExpanded;
-                            bottomsheetopened == false
-                                ? bottomsheetopened = true
-                                : bottomsheetopened = false;
-                          });
-                          print(_isBottomSheetExpanded.toString());
-                          print(bottomsheetopened.toString());
-                        },
-                      ),
-                    ),
-                    !_isBottomSheetExpanded
-                        ? SizedBox()
-                        : Positioned(
-                            top: -25,
-                            left: 0,
-                            right: 0,
-                            child: Center(
-                              child: GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _isBottomSheetExpanded =
-                                        !_isBottomSheetExpanded;
-                                  });
-                                },
-                                child: Container(
-                                  width: 20,
-                                  height: 20,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        Theme.of(context).colorScheme.surface,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface,
-                                      width: 1,
-                                    ),
+            return AnimatedContainer(
+              duration: Duration(milliseconds: 300),
+              constraints: BoxConstraints(
+                maxHeight: _isBottomSheetExpanded
+                    ? MediaQuery
+                    .of(context)
+                    .size
+                    .height * 0.65
+                    : 60,
+              ),
+              // height: _isBottomSheetExpanded ? 600 : 100,
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(
+                children: [
+                  SizedBox(height: 2),
+                  if (!_isBottomSheetExpanded && tabIndex == 0) ...[
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        SizedBox(height: 20),
+                        ListTile(
+                          title: Text(
+                            LanguageService.getTranslated(context, "view_info"),
+                            // '${widget.accountName}/${widget.subAccountName}-${widget.sovName}/${locationProfileProvider.locationProfile?.finalAddress?.locationIdForRef ?? ''}${formatLocationText((int.tryParse(widget.page) ?? 1) + 0, (int.tryParse(widget.totalPages!) ?? 1))}',
+                            style: typography.Subtitle1.copyWith(
+                                fontWeight: FontWeight.w800),
+                          ),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                          trailing: IconButton(
+                            icon: Icon(_isBottomSheetExpanded
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down),
+                            onPressed: () {
+                              setState(() {
+                                _isBottomSheetExpanded =
+                                !_isBottomSheetExpanded;
+                                bottomsheetopened == false
+                                    ? bottomsheetopened = true
+                                    : bottomsheetopened = false;
+                              });
+                              print(_isBottomSheetExpanded.toString());
+                              print(bottomsheetopened.toString());
+                            },
+                          ),
+                        ),
+                        !_isBottomSheetExpanded
+                            ? SizedBox()
+                            : Positioned(
+                          top: -25,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _isBottomSheetExpanded =
+                                  !_isBottomSheetExpanded;
+                                });
+                              },
+                              child: Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color:
+                                  Theme
+                                      .of(context)
+                                      .colorScheme
+                                      .surface,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme
+                                        .of(context)
+                                        .colorScheme
+                                        .onSurface,
+                                    width: 1,
                                   ),
-                                  child: Icon(Icons.close),
                                 ),
+                                child: Icon(Icons.close),
                               ),
                             ),
                           ),
-                  ],
-                ),
-              ] else ...[
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: EdgeInsets.only(left: 13),
-                          width: MediaQuery.of(context).size.width / 1.35,
-                          child: Text(
-                            '${locationProfileProvider.locationProfile?.finalAddress?.locationName ?? ''} ${formatLocationText((int.tryParse(widget.page) ?? 1), (int.tryParse(widget.totalPages!) ?? 1))}',
-                            style: TextStyle(
-                                fontSize: 20,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                        Container(
-                          child: Consumer<UserProfileProvider>(
-                              builder: (context, userProfileProvider, child) {
-                            var trialStatus =
-                                userProfileProvider.trialInfo['status'] ?? '';
-                            return IconButton(
-                              icon: Icon(Icons.download),
-                              onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (BuildContext context) {
-                                    return ExportDialog(
-                                      accountId: widget.accountId,
-                                      subAccountId: widget.subAccountId,
-                                      sovId: widget.sovId,
-                                      locationId: [
-                                        locationProfileProvider.locationProfile
-                                                ?.finalAddress?.locationId ??
-                                            ''
-                                      ],
-                                    );
-                                  },
-                                );
-                              },
-                            );
-                          }),
-                        ),
-                        IconButton(
-                          icon: Icon(_isBottomSheetExpanded
-                              ? Icons.close
-                              : Icons.keyboard_arrow_down),
-                          onPressed: () {
-                            setState(() {
-                              _isBottomSheetExpanded = !_isBottomSheetExpanded;
-                              bottomsheetopened == false
-                                  ? bottomsheetopened = true
-                                  : bottomsheetopened = false;
-                            });
-                          },
                         ),
                       ],
                     ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Container(
-                      width: MediaQuery.of(context).size.width / 1,
-                      padding: EdgeInsets.only(left: 16),
-                      child: Text(
-                        locationProfileProvider
-                                .locationProfile?.finalAddress?.address ??
-                            'N/A',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.Body1,
-                      ),
-                    )
-                  ],
-                ),
-                SizedBox(height: 2),
-                DefaultTabController(
-                  length: 5, // Number of tabs
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TabBar(
-                        isScrollable: true,
-                        onTap: (index) {
-                          if (!mounted) return;
-
-                          final provider = Provider.of<MyLocationListProvider>(
-                              context,
-                              listen: false);
-
-                          /// CAMPUS TAB
-                          if (index == 0) {
-                            setState(() => tabIndex = 0);
-                            provider.fetchLocations();
-                          }
-
-                          if (index == 1) {
-                            final locationId = provider
-                                .locationProfile?.finalAddress?.locationId;
-                            if (locationId != null && locationId.isNotEmpty) {
-                              provider.fetchGalleryMedia(
-                                context: context,
-                                locationId: locationId,
-                                forceRefresh:
-                                    true, // forces reload every time tab is clicked
-                              );
-                            }
-                          }
-
-                          /// ACTIVITY LOG TAB
-                          if (index == 2) {
-                            final locationId =
-                                provider.locationProfile?.locationId;
-                            if (locationId != null && locationId.isNotEmpty) {
-                              provider.fetchLocationActivityLogs(locationId);
-                            }
-                          }
-
-                          /// DOCUMENTS TAB
-                          if (index == 4) {
-                            final locationId =
-                                provider.locationProfile?.locationId;
-
-                            if (locationId != null && locationId.isNotEmpty) {
-                              provider.fetchDocuments(
-                                context: context,
-                                locationId: locationId,
-                              );
-                            }
-                          }
-                        },
-                        tabs: [
-                          Tab(
-                            text: LanguageService.getTranslated(
-                                context, "campus"),
-                          ),
-                          Tab(
-                            text: LanguageService.getTranslated(
-                                context, "gallery"),
-                          ),
-                          Tab(
-                            text: LanguageService.getTranslated(
-                                context, "activity_log"),
-                          ),
-                          Tab(
-                            text: LanguageService.getTranslated(
-                                context, "comments"),
-                          ),
-                          Tab(text: "Documents"),
-                        ],
-
-                        labelPadding: EdgeInsets.only(left: 0, right: 30),
-
-                        automaticIndicatorColorAdjustment: true,
-                        // alignment: TabAlignment.start,
-                      ),
-                      Container(
-                        constraints: BoxConstraints(
-                          minHeight: 10,
-                          maxHeight: Platform.isAndroid
-                              ? MediaQuery.of(context).size.height * 0.48
-                              : MediaQuery.of(context).size.height * 0.48,
-                        ),
-                        child: RepaintBoundary(
-                          child: TabBarView(
-                            physics: NeverScrollableScrollPhysics(),
+                  ] else
+                    ...[
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Row(
                             children: [
-                              _campusWidget(),
-                              _mediaImageWidget(),
-                              _activityLogWidget(),
-                              _activityCommentsWidget(),
-                              _mediaDocumentWidget(),
+                              Container(
+                                padding: EdgeInsets.only(left: 13),
+                                width: MediaQuery
+                                    .of(context)
+                                    .size
+                                    .width / 1.35,
+                                child: Text(
+                                  '${locationProfileProvider.locationProfile
+                                      ?.finalAddress?.locationName ??
+                                      ''} ${formatLocationText(
+                                      (int.tryParse(widget.page) ?? 1),
+                                      (int.tryParse(widget.totalPages!) ??
+                                          1))}',
+                                  style: TextStyle(
+                                      fontSize: 20,
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w500),
+                                ),
+                              ),
+                              Container(
+                                child: Consumer<UserProfileProvider>(
+                                    builder: (context, userProfileProvider,
+                                        child) {
+                                      var trialStatus =
+                                          userProfileProvider
+                                              .trialInfo['status'] ?? '';
+                                      return IconButton(
+                                        icon: Icon(Icons.download),
+                                        onPressed: () {
+                                          showDialog(
+                                            context: context,
+                                            builder: (BuildContext context) {
+                                              return ExportDialog(
+                                                accountId: widget.accountId,
+                                                subAccountId: widget
+                                                    .subAccountId,
+                                                sovId: widget.sovId,
+                                                locationId: [
+                                                  locationProfileProvider
+                                                      .locationProfile
+                                                      ?.finalAddress
+                                                      ?.locationId ??
+                                                      ''
+                                                ],
+                                              );
+                                            },
+                                          );
+                                        },
+                                      );
+                                    }),
+                              ),
+                              IconButton(
+                                icon: Icon(_isBottomSheetExpanded
+                                    ? Icons.close
+                                    : Icons.keyboard_arrow_down),
+                                onPressed: () {
+                                  setState(() {
+                                    _isBottomSheetExpanded =
+                                    !_isBottomSheetExpanded;
+                                    bottomsheetopened == false
+                                        ? bottomsheetopened = true
+                                        : bottomsheetopened = false;
+                                  });
+                                },
+                              ),
                             ],
                           ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Container(
+                            width: MediaQuery
+                                .of(context)
+                                .size
+                                .width / 1,
+                            padding: EdgeInsets.only(left: 16),
+                            child: Text(
+                              locationProfileProvider
+                                  .locationProfile?.finalAddress?.address ??
+                                  'N/A',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: typography.Body1,
+                            ),
+                          )
+                        ],
+                      ),
+                      SizedBox(height: 2),
+                      DefaultTabController(
+                        length: 5, // Number of tabs
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TabBar(
+                              isScrollable: true,
+                              onTap: (index) {
+                                if (!mounted) return;
+
+                                final provider = Provider.of<
+                                    MyLocationListProvider>(
+                                    context,
+                                    listen: false);
+
+                                /// CAMPUS TAB
+                                if (index == 0) {
+                                  setState(() => tabIndex = 0);
+                                  provider.fetchLocations();
+                                }
+
+                                if (index == 1) {
+                                  final locationId = provider
+                                      .locationProfile?.finalAddress
+                                      ?.locationId;
+                                  if (locationId != null &&
+                                      locationId.isNotEmpty) {
+                                    provider.fetchGalleryMedia(
+                                      context: context,
+                                      locationId: locationId,
+                                      forceRefresh:
+                                      true, // forces reload every time tab is clicked
+                                    );
+                                  }
+                                }
+
+                                /// ACTIVITY LOG TAB
+                                if (index == 2) {
+                                  final locationId =
+                                      provider.locationProfile?.locationId;
+                                  if (locationId != null &&
+                                      locationId.isNotEmpty) {
+                                    provider.fetchLocationActivityLogs(
+                                        locationId);
+                                  }
+                                }
+
+                                /// DOCUMENTS TAB
+                                if (index == 4) {
+                                  final locationId =
+                                      provider.locationProfile?.locationId;
+
+                                  if (locationId != null &&
+                                      locationId.isNotEmpty) {
+                                    provider.fetchDocuments(
+                                      context: context,
+                                      locationId: locationId,
+                                    );
+                                  }
+                                }
+                              },
+                              tabs: [
+                                Tab(
+                                  text: LanguageService.getTranslated(
+                                      context, "campus"),
+                                ),
+                                Tab(
+                                  text: LanguageService.getTranslated(
+                                      context, "gallery"),
+                                ),
+                                Tab(
+                                  text: LanguageService.getTranslated(
+                                      context, "activity_log"),
+                                ),
+                                Tab(
+                                  text: LanguageService.getTranslated(
+                                      context, "comments"),
+                                ),
+                                Tab(text: "Documents"),
+                              ],
+
+                              labelPadding: EdgeInsets.only(left: 0, right: 30),
+
+                              automaticIndicatorColorAdjustment: true,
+                              // alignment: TabAlignment.start,
+                            ),
+                            Container(
+                              constraints: BoxConstraints(
+                                minHeight: 10,
+                                maxHeight: Platform.isAndroid
+                                    ? MediaQuery
+                                    .of(context)
+                                    .size
+                                    .height * 0.48
+                                    : MediaQuery
+                                    .of(context)
+                                    .size
+                                    .height * 0.48,
+                              ),
+                              child: RepaintBoundary(
+                                child: TabBarView(
+                                  physics: NeverScrollableScrollPhysics(),
+                                  children: [
+                                    _campusWidget(),
+                                    _mediaImageWidget(),
+                                    _activityLogWidget(),
+                                    _activityCommentsWidget(),
+                                    _mediaDocumentWidget(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ]
-            ],
-          ),
-        );
-      }),
+                    ]
+                ],
+              ),
+            );
+          }),
     );
   }
 
@@ -2310,857 +2437,879 @@ class _LocationProfileState extends State<LocationProfile>
     var typography = CustomTypography(context);
     return Consumer<MyLocationListProvider>(
         builder: (context, locationProfileProvider, child) {
-      return Builder(builder: (context) {
-        List<Subdestination> filteredSubdestinations =
+          return Builder(builder: (context) {
+            List<Subdestination> filteredSubdestinations =
             (locationProfileProvider.locationProfile?.subdestinations ?? [])
                 .where((sub) {
-          final status = (sub.status ?? '').toLowerCase();
-          return isSwitched ? status == 'added' : status != 'added';
-        }).toList();
-        List<Subdestination> allSubdestinations =
-            locationProfileProvider.locationProfile?.subdestinations ?? [];
+              final status = (sub.status ?? '').toLowerCase();
+              return isSwitched ? status == 'added' : status != 'added';
+            }).toList();
+            List<Subdestination> allSubdestinations =
+                locationProfileProvider.locationProfile?.subdestinations ?? [];
 
-        int addedCount = allSubdestinations
-            .where((sub) => (sub.status ?? '').toLowerCase() == 'added')
-            .length;
+            int addedCount = allSubdestinations
+                .where((sub) => (sub.status ?? '').toLowerCase() == 'added')
+                .length;
 
-        return Stack(
-          children: [
-            if (_isBottomSheetExpanded)
-              Scrollbar(
-                controller: _campusScrollController,
-                thumbVisibility: true,
-                child: ListView(
-                  controller: _campusScrollController,
-                  children: [
-                    // Campus Id, if present editable
-                    if (locationProfileProvider
-                                .locationProfile?.finalAddress?.campusId !=
+            return Stack(
+              children: [
+                if (_isBottomSheetExpanded)
+                  Scrollbar(
+                    controller: _campusScrollController,
+                    thumbVisibility: true,
+                    child: ListView(
+                      controller: _campusScrollController,
+                      children: [
+                        // Campus Id, if present editable
+                        if (locationProfileProvider
+                            .locationProfile?.finalAddress?.campusId !=
                             null &&
-                        locationProfileProvider
+                            locationProfileProvider
                                 .locationProfile?.finalAddress?.campusId! !=
-                            '')
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16.0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                                '')
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16.0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text('Campus',
-                                    style: typography.H6.copyWith(height: 1.2)),
-                                SizedBox(height: 4),
-                                Text(
-                                    locationProfileProvider.locationProfile
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Campus',
+                                        style: typography.H6.copyWith(
+                                            height: 1.2)),
+                                    SizedBox(height: 4),
+                                    Text(
+                                        locationProfileProvider.locationProfile
                                             ?.finalAddress?.campusId ??
-                                        '',
-                                    style: typography.Body1),
+                                            '',
+                                        style: typography.Body1),
+                                  ],
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.edit,
+                                      color: AppColors.primaryMain),
+                                  onPressed: () =>
+                                      _editCampusId(locationProfileProvider),
+                                ),
                               ],
                             ),
-                            IconButton(
-                              icon: Icon(Icons.edit,
-                                  color: AppColors.primaryMain),
-                              onPressed: () =>
-                                  _editCampusId(locationProfileProvider),
+                          ),
+                        (locationProfileProvider.locationProfile
+                            ?.subdestinations ??
+                            [])
+                            .isEmpty
+                            ? Container()
+                            : Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: EdgeInsets.only(left: 10),
+                              child: Text(
+                                addedCount == 0
+                                    ? 'Campus'
+                                    : isSwitched
+                                    ? 'Added Campus'
+                                    : 'Not Added Campus',
+                                // 'Added Campus',
+                                style: typography.H6.copyWith(height: 1.2),
+                              ),
+                            ),
+                            SizedBox(height: 10),
+                            addedCount == 0
+                                ? Container()
+                                : Container(
+                              padding: EdgeInsets.only(right: 8),
+                              child: Switch(
+                                value: isSwitched,
+                                onChanged: (value) {
+                                  if (!mounted) return;
+                                  setState(() {
+                                    isSwitched = value;
+                                    isSelectionMode = false;
+                                    selectedIds.clear();
+                                    // status= value ? "added" : "not added";
+                                  });
+                                },
+                                activeThumbColor: Colors.blue,
+                                inactiveThumbColor: Colors.grey,
+                                inactiveTrackColor: Colors.grey[300],
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                    (locationProfileProvider.locationProfile?.subdestinations ??
-                                [])
+                        (locationProfileProvider.locationProfile
+                            ?.subdestinations ??
+                            [])
                             .isEmpty
-                        ? Container()
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: EdgeInsets.only(left: 10),
-                                child: Text(
-                                  addedCount == 0
-                                      ? 'Campus'
-                                      : isSwitched
-                                          ? 'Added Campus'
-                                          : 'Not Added Campus',
-                                  // 'Added Campus',
-                                  style: typography.H6.copyWith(height: 1.2),
-                                ),
-                              ),
-                              SizedBox(height: 10),
-                              addedCount == 0
-                                  ? Container()
-                                  : Container(
-                                      padding: EdgeInsets.only(right: 8),
-                                      child: Switch(
-                                        value: isSwitched,
-                                        onChanged: (value) {
-                                          if (!mounted) return;
-                                          setState(() {
-                                            isSwitched = value;
-                                            isSelectionMode = false;
-                                            selectedIds.clear();
-                                            // status= value ? "added" : "not added";
-                                          });
-                                        },
-                                        activeThumbColor: Colors.blue,
-                                        inactiveThumbColor: Colors.grey,
-                                        inactiveTrackColor: Colors.grey[300],
-                                      ),
-                                    ),
-                            ],
-                          ),
-                    (locationProfileProvider.locationProfile?.subdestinations ??
-                                [])
-                            .isEmpty
-                        ? Center(
+                            ? Center(
                             child: Container(
                                 alignment: Alignment.center,
-                                height: MediaQuery.of(context).size.height / 2,
+                                height: MediaQuery
+                                    .of(context)
+                                    .size
+                                    .height / 2,
                                 child: Text(
                                     LanguageService.getTranslated(
                                         context, "no_campus"),
                                     style: typography.Body1)))
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              if (isSelectionMode)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16.0, vertical: 8.0),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        '${selectedIds.length} selected',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium!
-                                            .copyWith(
-                                                fontWeight: FontWeight.bold),
-                                      ),
-                                      TextButton(
-                                        onPressed: () {
-                                          if (!mounted) return;
-                                          setState(() {
-                                            isSelectionMode = false;
-                                            selectedIds.clear();
-                                          });
-                                        },
-                                        child: Text('Clear Selection'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              Container(
-                                constraints: BoxConstraints(
-                                  minHeight: 8,
-                                  maxHeight: isSwitched
-                                      ? MediaQuery.of(context).size.height / 3
-                                      : MediaQuery.of(context).size.height / 7,
-                                ),
-                                child: RepaintBoundary(
-                                  child: PageView.builder(
-                                    key: const ValueKey('campus_page_view'),
-                                    controller: _pageController,
-                                    itemCount: filteredSubdestinations.length,
-                                    itemBuilder: (context, index) {
-                                      int totalItems =
-                                          filteredSubdestinations.length;
-                                      var subdestination =
-                                          filteredSubdestinations[index];
-                                      final id = subdestination.id ?? '';
-                                      final status =
-                                          (subdestination.status ?? '')
-                                              .toLowerCase();
-                                      final isSelected =
-                                          selectedIds.contains(id);
-                                      final canSelect = status != 'added';
-
-                                      return GestureDetector(
-                                        onTap: () {
-                                          if (!canSelect) return;
-
-                                          final currentPage =
-                                              _pageController?.page?.round() ??
-                                                  0;
-
-                                          setState(() {
-                                            isSelectionMode = true;
-
-                                            if (isSelected) {
-                                              selectedIds.remove(id);
-                                            } else {
-                                              selectedIds.add(id);
-                                            }
-
-                                            selectedIndex = index;
-
-                                            if (selectedIds.isEmpty) {
-                                              isSelectionMode = false;
-                                            }
-                                          });
-
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            if (_pageController?.hasClients ??
-                                                false) {
-                                              _pageController
-                                                  ?.jumpToPage(index);
-                                            }
-                                          });
-                                        },
-                                        onLongPress: () {
-                                          if (!canSelect) return;
-
-                                          final currentPage =
-                                              _pageController?.page?.round() ??
-                                                  0;
-
-                                          setState(() {
-                                            isSelectionMode = true;
-
-                                            if (isSelected) {
-                                              selectedIds.remove(id);
-                                            } else {
-                                              selectedIds.add(id);
-                                            }
-
-                                            selectedIndex = index;
-
-                                            if (selectedIds.isEmpty) {
-                                              isSelectionMode = false;
-                                            }
-                                          });
-
-                                          // Always jump to the selected index, even the first time
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            if (_pageController?.hasClients ??
-                                                false) {
-                                              _pageController
-                                                  ?.jumpToPage(index);
-                                            }
-                                          });
-                                        },
-                                        onDoubleTap: () {
-                                          setState(() {
-                                            selectedIndex = index;
-                                            if (_pageController?.page
-                                                    ?.round() !=
-                                                index) {
-                                              _pageController
-                                                  ?.jumpToPage(index);
-                                            }
-                                          });
-                                        },
-                                        child: Card(
-                                          shape: RoundedRectangleBorder(
-                                            side: BorderSide(
-                                              color: isSelected && canSelect
-                                                  ? Colors.blue
-                                                  : Colors.transparent,
-                                              width: 2,
-                                            ),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          margin: EdgeInsets.symmetric(
-                                              vertical: 10, horizontal: 16),
-                                          child: Builder(
-                                            builder: (context) {
-                                              String occupancy =
-                                                  (subdestination.rented ??
-                                                          false)
-                                                      ? 'Rented/Leased'
-                                                      : 'Owned';
-
-                                              return Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment
-                                                        .spaceBetween,
-                                                children: [
-                                                  SizedBox(height: 3),
-                                                  ListTile(
-                                                    leading: canSelect
-                                                        ? Checkbox(
-                                                            value: isSelected,
-                                                            onChanged: (bool?
-                                                                checked) {
-                                                              if (!canSelect)
-                                                                return;
-
-                                                              final currentPage =
-                                                                  _pageController
-                                                                          ?.page
-                                                                          ?.round() ??
-                                                                      0;
-
-                                                              setState(() {
-                                                                isSelectionMode =
-                                                                    true;
-
-                                                                if (isSelected) {
-                                                                  selectedIds
-                                                                      .remove(
-                                                                          id);
-                                                                } else {
-                                                                  selectedIds
-                                                                      .add(id);
-                                                                }
-
-                                                                selectedIndex =
-                                                                    index;
-
-                                                                if (selectedIds
-                                                                    .isEmpty) {
-                                                                  isSelectionMode =
-                                                                      false;
-                                                                }
-                                                              });
-                                                              WidgetsBinding
-                                                                  .instance
-                                                                  .addPostFrameCallback(
-                                                                      (_) {
-                                                                if (_pageController
-                                                                        ?.hasClients ??
-                                                                    false) {
-                                                                  _pageController
-                                                                      ?.jumpToPage(
-                                                                          index);
-                                                                }
-                                                              });
-                                                            },
-                                                          )
-                                                        : null,
-                                                    title: Text(
-                                                      '${index + 1}. ${subdestination.name ?? ''}',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                    subtitle: Text(
-                                                      subdestination.address ??
-                                                          '',
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ),
-                                                  if (status == 'added') ...[
-                                                    Padding(
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                          horizontal: 16.0),
-                                                      child: Row(
-                                                        mainAxisAlignment:
-                                                            MainAxisAlignment
-                                                                .spaceBetween,
-                                                        children: [
-                                                          Text("Occupancy Type",
-                                                              style: typography
-                                                                  .Body1),
-                                                          Chip(
-                                                            padding:
-                                                                EdgeInsets.all(
-                                                                    12),
-                                                            label: Text(
-                                                              subdestination
-                                                                      .status ??
-                                                                  "Not Added",
-                                                              style: typography
-                                                                  .Body1,
-                                                            ),
-                                                            backgroundColor:
-                                                                Colors.green,
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    Row(
-                                                      children: [
-                                                        Radio<String>(
-                                                          value: "Owned",
-                                                          groupValue: occupancy,
-                                                          onChanged: isLoading
-                                                              ? null
-                                                              : (value) async {
-                                                                  if (value ==
-                                                                          null ||
-                                                                      !mounted)
-                                                                    return;
-                                                                  setState(() {
-                                                                    occupancy =
-                                                                        value;
-                                                                    subdestination
-                                                                            .rented =
-                                                                        false;
-                                                                    isLoading =
-                                                                        true;
-                                                                    selectedLoadingType =
-                                                                        value;
-                                                                  });
-
-                                                                  var provider = Provider.of<
-                                                                          MyLocationListProvider>(
-                                                                      context,
-                                                                      listen:
-                                                                          false);
-                                                                  bool result =
-                                                                      await provider
-                                                                          .changeOccupancy(
-                                                                    context,
-                                                                    subdestination
-                                                                            .locationId ??
-                                                                        "",
-                                                                    false,
-                                                                    provider
-                                                                            .locationProfile
-                                                                            ?.finalAddress
-                                                                            ?.locationId ??
-                                                                        "",
-                                                                  );
-
-                                                                  if (!mounted)
-                                                                    return;
-                                                                  setState(() {
-                                                                    isLoading =
-                                                                        false;
-                                                                    selectedLoadingType =
-                                                                        null;
-                                                                  });
-
-                                                                  if (!result) {
-                                                                    _showErrorSnackBar();
-                                                                    if (!mounted)
-                                                                      return;
-                                                                    setState(
-                                                                        () {
-                                                                      occupancy =
-                                                                          "Rented/Leased";
-                                                                      subdestination
-                                                                              .rented =
-                                                                          true;
-                                                                    });
-                                                                  }
-                                                                },
-                                                        ),
-                                                        Text("Owned"),
-                                                        if (isLoading &&
-                                                            selectedLoadingType ==
-                                                                "Owned")
-                                                          SizedBox(
-                                                            width: 16,
-                                                            height: 16,
-                                                            child:
-                                                                CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2),
-                                                          ),
-                                                        Radio<String>(
-                                                          value:
-                                                              "Rented/Leased",
-                                                          groupValue: occupancy,
-                                                          onChanged: isLoading
-                                                              ? null
-                                                              : (value) async {
-                                                                  if (value ==
-                                                                          null ||
-                                                                      !mounted)
-                                                                    return;
-                                                                  setState(() {
-                                                                    occupancy =
-                                                                        value;
-                                                                    subdestination
-                                                                            .rented =
-                                                                        true;
-                                                                    isLoading =
-                                                                        true;
-                                                                    selectedLoadingType =
-                                                                        value;
-                                                                  });
-
-                                                                  var provider = Provider.of<
-                                                                          MyLocationListProvider>(
-                                                                      context,
-                                                                      listen:
-                                                                          false);
-                                                                  bool result =
-                                                                      await provider
-                                                                          .changeOccupancy(
-                                                                    context,
-                                                                    subdestination
-                                                                            .locationId ??
-                                                                        "",
-                                                                    true,
-                                                                    provider
-                                                                            .locationProfile
-                                                                            ?.finalAddress
-                                                                            ?.locationId ??
-                                                                        "",
-                                                                  );
-
-                                                                  if (!mounted)
-                                                                    return;
-                                                                  setState(() {
-                                                                    isLoading =
-                                                                        false;
-                                                                    selectedLoadingType =
-                                                                        null;
-                                                                  });
-
-                                                                  if (!result) {
-                                                                    _showErrorSnackBar();
-                                                                    if (!mounted)
-                                                                      return;
-                                                                    setState(
-                                                                        () {
-                                                                      occupancy =
-                                                                          "Owned";
-                                                                      subdestination
-                                                                              .rented =
-                                                                          false;
-                                                                    });
-                                                                  }
-                                                                },
-                                                        ),
-                                                        Text("Rented/Leased"),
-                                                        if (isLoading &&
-                                                            selectedLoadingType ==
-                                                                "Rented/Leased")
-                                                          SizedBox(
-                                                            width: 16,
-                                                            height: 16,
-                                                            child:
-                                                                CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2),
-                                                          ),
-                                                        Text(totalItems
-                                                            .toString()),
-                                                      ],
-                                                    ),
-                                                  ],
-                                                  SizedBox(height: 8),
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    onPageChanged: (index) {
-                                      if (!mounted) return;
-
-                                      setState(() {
-                                        selectedIndex = index;
-                                      });
-
-                                      if (index <
-                                          filteredSubdestinations.length) {
-                                        _focusOnSubdestination(
-                                            filteredSubdestinations[index]);
-                                      }
-                                    },
-
-                                    // onPageChanged: (index) {
-                                    //   setState(() {
-                                    //     selectedIndex = index;
-                                    //   });
-                                    //
-                                    //   var subdestination = locationProfileProvider
-                                    //       .subdestinations[index];
-                                    //   _focusOnSubdestination(subdestination);
-                                    // },
-                                  ),
+                            : Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (isSelectionMode)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16.0, vertical: 8.0),
+                                child: Row(
+                                  mainAxisAlignment:
+                                  MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      '${selectedIds.length} selected',
+                                      style: Theme
+                                          .of(context)
+                                          .textTheme
+                                          .titleMedium!
+                                          .copyWith(
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                    TextButton(
+                                      onPressed: () {
+                                        if (!mounted) return;
+                                        setState(() {
+                                          isSelectionMode = false;
+                                          selectedIds.clear();
+                                        });
+                                      },
+                                      child: Text('Clear Selection'),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              SizedBox(height: 150),
-                              if (isSelectionMode && !isSwitched)
-                                Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: SafeArea(
-                                    top: false,
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16.0,
-                                        vertical: 12.0,
-                                      ),
-                                      decoration: const BoxDecoration(
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black26,
-                                            blurRadius: 8,
-                                            offset: Offset(0, -2),
+                            Container(
+                              constraints: BoxConstraints(
+                                minHeight: 8,
+                                maxHeight: isSwitched
+                                    ? MediaQuery
+                                    .of(context)
+                                    .size
+                                    .height / 3
+                                    : MediaQuery
+                                    .of(context)
+                                    .size
+                                    .height / 7,
+                              ),
+                              child: RepaintBoundary(
+                                child: PageView.builder(
+                                  key: const ValueKey('campus_page_view'),
+                                  controller: _pageController,
+                                  itemCount: filteredSubdestinations.length,
+                                  itemBuilder: (context, index) {
+                                    int totalItems =
+                                        filteredSubdestinations.length;
+                                    var subdestination =
+                                    filteredSubdestinations[index];
+                                    final id = subdestination.id ?? '';
+                                    final status =
+                                    (subdestination.status ?? '')
+                                        .toLowerCase();
+                                    final isSelected =
+                                    selectedIds.contains(id);
+                                    final canSelect = status != 'added';
+
+                                    return GestureDetector(
+                                      onTap: () {
+                                        if (!canSelect) return;
+
+                                        final currentPage =
+                                            _pageController?.page?.round() ??
+                                                0;
+
+                                        setState(() {
+                                          isSelectionMode = true;
+
+                                          if (isSelected) {
+                                            selectedIds.remove(id);
+                                          } else {
+                                            selectedIds.add(id);
+                                          }
+
+                                          selectedIndex = index;
+
+                                          if (selectedIds.isEmpty) {
+                                            isSelectionMode = false;
+                                          }
+                                        });
+
+                                        WidgetsBinding.instance
+                                            .addPostFrameCallback((_) {
+                                          if (_pageController?.hasClients ??
+                                              false) {
+                                            _pageController
+                                                ?.jumpToPage(index);
+                                          }
+                                        });
+                                      },
+                                      onLongPress: () {
+                                        if (!canSelect) return;
+
+                                        final currentPage =
+                                            _pageController?.page?.round() ??
+                                                0;
+
+                                        setState(() {
+                                          isSelectionMode = true;
+
+                                          if (isSelected) {
+                                            selectedIds.remove(id);
+                                          } else {
+                                            selectedIds.add(id);
+                                          }
+
+                                          selectedIndex = index;
+
+                                          if (selectedIds.isEmpty) {
+                                            isSelectionMode = false;
+                                          }
+                                        });
+
+                                        // Always jump to the selected index, even the first time
+                                        WidgetsBinding.instance
+                                            .addPostFrameCallback((_) {
+                                          if (_pageController?.hasClients ??
+                                              false) {
+                                            _pageController
+                                                ?.jumpToPage(index);
+                                          }
+                                        });
+                                      },
+                                      onDoubleTap: () {
+                                        setState(() {
+                                          selectedIndex = index;
+                                          if (_pageController?.page
+                                              ?.round() !=
+                                              index) {
+                                            _pageController
+                                                ?.jumpToPage(index);
+                                          }
+                                        });
+                                      },
+                                      child: Card(
+                                        shape: RoundedRectangleBorder(
+                                          side: BorderSide(
+                                            color: isSelected && canSelect
+                                                ? Colors.blue
+                                                : Colors.transparent,
+                                            width: 2,
                                           ),
-                                        ],
-                                      ),
-                                      child: CustomButton(
-                                        type: ButtonType.elevated,
-                                        onPressed: () async {
-                                          Set<String> tempSelectedIds =
-                                              Set.from(selectedIds);
+                                          borderRadius:
+                                          BorderRadius.circular(8),
+                                        ),
+                                        margin: EdgeInsets.symmetric(
+                                            vertical: 10, horizontal: 16),
+                                        child: Builder(
+                                          builder: (context) {
+                                            String occupancy =
+                                            (subdestination.rented ??
+                                                false)
+                                                ? 'Rented/Leased'
+                                                : 'Owned';
 
-                                          await showDialog(
-                                            context: context,
-                                            barrierDismissible: false,
-                                            builder: (context) {
-                                              bool confirmload = false;
+                                            return Column(
+                                              crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                              mainAxisAlignment:
+                                              MainAxisAlignment
+                                                  .spaceBetween,
+                                              children: [
+                                                SizedBox(height: 3),
+                                                ListTile(
+                                                  leading: canSelect
+                                                      ? Checkbox(
+                                                    value: isSelected,
+                                                    onChanged: (bool?
+                                                    checked) {
+                                                      if (!canSelect)
+                                                        return;
 
-                                              return StatefulBuilder(
-                                                builder:
-                                                    (context, setStateDialog) {
-                                                  return AlertDialog(
-                                                    shape:
-                                                        RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              10),
+                                                      final currentPage =
+                                                          _pageController
+                                                              ?.page
+                                                              ?.round() ??
+                                                              0;
+
+                                                      setState(() {
+                                                        isSelectionMode =
+                                                        true;
+
+                                                        if (isSelected) {
+                                                          selectedIds
+                                                              .remove(
+                                                              id);
+                                                        } else {
+                                                          selectedIds
+                                                              .add(id);
+                                                        }
+
+                                                        selectedIndex =
+                                                            index;
+
+                                                        if (selectedIds
+                                                            .isEmpty) {
+                                                          isSelectionMode =
+                                                          false;
+                                                        }
+                                                      });
+                                                      WidgetsBinding
+                                                          .instance
+                                                          .addPostFrameCallback(
+                                                              (_) {
+                                                            if (_pageController
+                                                                ?.hasClients ??
+                                                                false) {
+                                                              _pageController
+                                                                  ?.jumpToPage(
+                                                                  index);
+                                                            }
+                                                          });
+                                                    },
+                                                  )
+                                                      : null,
+                                                  title: Text(
+                                                    '${index +
+                                                        1}. ${subdestination
+                                                        .name ?? ''}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                    TextOverflow.ellipsis,
+                                                  ),
+                                                  subtitle: Text(
+                                                    subdestination.address ??
+                                                        '',
+                                                    maxLines: 2,
+                                                    overflow:
+                                                    TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                if (status == 'added') ...[
+                                                  Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 16.0),
+                                                    child: Row(
+                                                      mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
+                                                      children: [
+                                                        Text("Occupancy Type",
+                                                            style: typography
+                                                                .Body1),
+                                                        Chip(
+                                                          padding:
+                                                          EdgeInsets.all(
+                                                              12),
+                                                          label: Text(
+                                                            subdestination
+                                                                .status ??
+                                                                "Not Added",
+                                                            style: typography
+                                                                .Body1,
+                                                          ),
+                                                          backgroundColor:
+                                                          Colors.green,
+                                                        ),
+                                                      ],
                                                     ),
-                                                    title: const Text(
-                                                        "Confirm Add to Campus"),
-                                                    content: SizedBox(
-                                                      width: double.maxFinite,
-                                                      height:
-                                                          MediaQuery.of(context)
-                                                                  .size
-                                                                  .height /
-                                                              3,
-                                                      child: ListView.separated(
-                                                        itemCount:
-                                                            tempSelectedIds
-                                                                .length,
-                                                        separatorBuilder: (_,
-                                                                __) =>
-                                                            const SizedBox(
-                                                                height: 12),
-                                                        itemBuilder:
-                                                            (context, index) {
-                                                          final selectedId =
-                                                              tempSelectedIds
-                                                                      .toList()[
-                                                                  index];
-                                                          final item =
-                                                              filteredSubdestinations
-                                                                  .firstWhere(
-                                                            (e) =>
-                                                                e.id ==
-                                                                selectedId,
+                                                  ),
+                                                  Row(
+                                                    children: [
+                                                      Radio<String>(
+                                                        value: "Owned",
+                                                        groupValue: occupancy,
+                                                        onChanged: isLoading
+                                                            ? null
+                                                            : (value) async {
+                                                          if (value ==
+                                                              null ||
+                                                              !mounted)
+                                                            return;
+                                                          setState(() {
+                                                            occupancy =
+                                                                value;
+                                                            subdestination
+                                                                .rented =
+                                                            false;
+                                                            isLoading =
+                                                            true;
+                                                            selectedLoadingType =
+                                                                value;
+                                                          });
+
+                                                          var provider = Provider
+                                                              .of<
+                                                              MyLocationListProvider>(
+                                                              context,
+                                                              listen:
+                                                              false);
+                                                          bool result =
+                                                          await provider
+                                                              .changeOccupancy(
+                                                            context,
+                                                            subdestination
+                                                                .locationId ??
+                                                                "",
+                                                            false,
+                                                            provider
+                                                                .locationProfile
+                                                                ?.finalAddress
+                                                                ?.locationId ??
+                                                                "",
                                                           );
 
-                                                          return Row(
-                                                            crossAxisAlignment:
-                                                                CrossAxisAlignment
-                                                                    .start,
-                                                            children: [
-                                                              Checkbox(
-                                                                value: tempSelectedIds
-                                                                    .contains(
-                                                                        selectedId),
-                                                                onChanged:
-                                                                    (bool?
-                                                                        value) {
-                                                                  setStateDialog(
-                                                                      () {
-                                                                    if (value ==
-                                                                        true) {
-                                                                      tempSelectedIds
-                                                                          .add(
-                                                                              selectedId);
-                                                                    } else {
-                                                                      tempSelectedIds
-                                                                          .remove(
-                                                                              selectedId);
-                                                                    }
-                                                                  });
-                                                                },
-                                                              ),
-                                                              Expanded(
-                                                                child: Column(
-                                                                  crossAxisAlignment:
-                                                                      CrossAxisAlignment
-                                                                          .start,
-                                                                  children: [
-                                                                    Text(item
-                                                                            .name ??
-                                                                        "Unnamed Location"),
-                                                                    if (item.address !=
-                                                                        null)
-                                                                      Text(
-                                                                        item.address!,
-                                                                        style:
-                                                                            const TextStyle(
-                                                                          fontSize:
-                                                                              12,
-                                                                          color:
-                                                                              Colors.grey,
-                                                                        ),
-                                                                      ),
-                                                                  ],
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          );
+                                                          if (!mounted)
+                                                            return;
+                                                          setState(() {
+                                                            isLoading =
+                                                            false;
+                                                            selectedLoadingType =
+                                                            null;
+                                                          });
+
+                                                          if (!result) {
+                                                            _showErrorSnackBar();
+                                                            if (!mounted)
+                                                              return;
+                                                            setState(
+                                                                    () {
+                                                                  occupancy =
+                                                                  "Rented/Leased";
+                                                                  subdestination
+                                                                      .rented =
+                                                                  true;
+                                                                });
+                                                          }
                                                         },
                                                       ),
-                                                    ),
-                                                    actions: [
-                                                      TextButton(
-                                                        onPressed: () =>
-                                                            Navigator.of(
-                                                                    context)
-                                                                .pop(),
-                                                        child: const Text(
-                                                            "Cancel"),
-                                                      ),
-                                                      ElevatedButton(
-                                                        onPressed: confirmload
+                                                      Text("Owned"),
+                                                      if (isLoading &&
+                                                          selectedLoadingType ==
+                                                              "Owned")
+                                                        SizedBox(
+                                                          width: 16,
+                                                          height: 16,
+                                                          child:
+                                                          CircularProgressIndicator(
+                                                              strokeWidth:
+                                                              2),
+                                                        ),
+                                                      Radio<String>(
+                                                        value:
+                                                        "Rented/Leased",
+                                                        groupValue: occupancy,
+                                                        onChanged: isLoading
                                                             ? null
-                                                            : () async {
+                                                            : (value) async {
+                                                          if (value ==
+                                                              null ||
+                                                              !mounted)
+                                                            return;
+                                                          setState(() {
+                                                            occupancy =
+                                                                value;
+                                                            subdestination
+                                                                .rented =
+                                                            true;
+                                                            isLoading =
+                                                            true;
+                                                            selectedLoadingType =
+                                                                value;
+                                                          });
+
+                                                          var provider = Provider
+                                                              .of<
+                                                              MyLocationListProvider>(
+                                                              context,
+                                                              listen:
+                                                              false);
+                                                          bool result =
+                                                          await provider
+                                                              .changeOccupancy(
+                                                            context,
+                                                            subdestination
+                                                                .locationId ??
+                                                                "",
+                                                            true,
+                                                            provider
+                                                                .locationProfile
+                                                                ?.finalAddress
+                                                                ?.locationId ??
+                                                                "",
+                                                          );
+
+                                                          if (!mounted)
+                                                            return;
+                                                          setState(() {
+                                                            isLoading =
+                                                            false;
+                                                            selectedLoadingType =
+                                                            null;
+                                                          });
+
+                                                          if (!result) {
+                                                            _showErrorSnackBar();
+                                                            if (!mounted)
+                                                              return;
+                                                            setState(
+                                                                    () {
+                                                                  occupancy =
+                                                                  "Owned";
+                                                                  subdestination
+                                                                      .rented =
+                                                                  false;
+                                                                });
+                                                          }
+                                                        },
+                                                      ),
+                                                      Text("Rented/Leased"),
+                                                      if (isLoading &&
+                                                          selectedLoadingType ==
+                                                              "Rented/Leased")
+                                                        SizedBox(
+                                                          width: 16,
+                                                          height: 16,
+                                                          child:
+                                                          CircularProgressIndicator(
+                                                              strokeWidth:
+                                                              2),
+                                                        ),
+                                                      Text(totalItems
+                                                          .toString()),
+                                                    ],
+                                                  ),
+                                                ],
+                                                SizedBox(height: 8),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  onPageChanged: (index) {
+                                    if (!mounted) return;
+
+                                    setState(() {
+                                      selectedIndex = index;
+                                    });
+
+                                    if (index <
+                                        filteredSubdestinations.length) {
+                                      _focusOnSubdestination(
+                                          filteredSubdestinations[index]);
+                                    }
+                                  },
+
+                                  // onPageChanged: (index) {
+                                  //   setState(() {
+                                  //     selectedIndex = index;
+                                  //   });
+                                  //
+                                  //   var subdestination = locationProfileProvider
+                                  //       .subdestinations[index];
+                                  //   _focusOnSubdestination(subdestination);
+                                  // },
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 150),
+                            if (isSelectionMode && !isSwitched)
+                              Align(
+                                alignment: Alignment.bottomCenter,
+                                child: SafeArea(
+                                  top: false,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16.0,
+                                      vertical: 12.0,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black26,
+                                          blurRadius: 8,
+                                          offset: Offset(0, -2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: CustomButton(
+                                      type: ButtonType.elevated,
+                                      onPressed: () async {
+                                        Set<String> tempSelectedIds =
+                                        Set.from(selectedIds);
+
+                                        await showDialog(
+                                          context: context,
+                                          barrierDismissible: false,
+                                          builder: (context) {
+                                            bool confirmload = false;
+
+                                            return StatefulBuilder(
+                                              builder:
+                                                  (context, setStateDialog) {
+                                                return AlertDialog(
+                                                  shape:
+                                                  RoundedRectangleBorder(
+                                                    borderRadius:
+                                                    BorderRadius.circular(
+                                                        10),
+                                                  ),
+                                                  title: const Text(
+                                                      "Confirm Add to Campus"),
+                                                  content: SizedBox(
+                                                    width: double.maxFinite,
+                                                    height:
+                                                    MediaQuery
+                                                        .of(context)
+                                                        .size
+                                                        .height /
+                                                        3,
+                                                    child: ListView.separated(
+                                                      itemCount:
+                                                      tempSelectedIds
+                                                          .length,
+                                                      separatorBuilder: (_,
+                                                          __) =>
+                                                      const SizedBox(
+                                                          height: 12),
+                                                      itemBuilder:
+                                                          (context, index) {
+                                                        final selectedId =
+                                                        tempSelectedIds
+                                                            .toList()[
+                                                        index];
+                                                        final item =
+                                                        filteredSubdestinations
+                                                            .firstWhere(
+                                                              (e) =>
+                                                          e.id ==
+                                                              selectedId,
+                                                        );
+
+                                                        return Row(
+                                                          crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                          children: [
+                                                            Checkbox(
+                                                              value: tempSelectedIds
+                                                                  .contains(
+                                                                  selectedId),
+                                                              onChanged:
+                                                                  (bool?
+                                                              value) {
                                                                 setStateDialog(
+                                                                        () {
+                                                                      if (value ==
+                                                                          true) {
+                                                                        tempSelectedIds
+                                                                            .add(
+                                                                            selectedId);
+                                                                      } else {
+                                                                        tempSelectedIds
+                                                                            .remove(
+                                                                            selectedId);
+                                                                      }
+                                                                    });
+                                                              },
+                                                            ),
+                                                            Expanded(
+                                                              child: Column(
+                                                                crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                                children: [
+                                                                  Text(item
+                                                                      .name ??
+                                                                      "Unnamed Location"),
+                                                                  if (item
+                                                                      .address !=
+                                                                      null)
+                                                                    Text(
+                                                                      item
+                                                                          .address!,
+                                                                      style:
+                                                                      const TextStyle(
+                                                                        fontSize:
+                                                                        12,
+                                                                        color:
+                                                                        Colors
+                                                                            .grey,
+                                                                      ),
+                                                                    ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        );
+                                                      },
+                                                    ),
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.of(
+                                                              context)
+                                                              .pop(),
+                                                      child: const Text(
+                                                          "Cancel"),
+                                                    ),
+                                                    ElevatedButton(
+                                                      onPressed: confirmload
+                                                          ? null
+                                                          : () async {
+                                                        setStateDialog(
+                                                                () {
+                                                              confirmload =
+                                                              true;
+                                                            });
+
+                                                        try {
+                                                          final provider =
+                                                          Provider.of<
+                                                              MyLocationListProvider>(
+                                                            context,
+                                                            listen:
+                                                            false,
+                                                          );
+
+                                                          final campusId = provider
+                                                              .locationProfile
+                                                              ?.finalAddress
+                                                              ?.campusId ??
+                                                              "";
+
+                                                          for (final id
+                                                          in tempSelectedIds) {
+                                                            final subdestination =
+                                                            filteredSubdestinations
+                                                                .firstWhere(
+                                                                  (e) =>
+                                                              e.id ==
+                                                                  id,
+                                                            );
+
+                                                            final occupancy = (subdestination
+                                                                .rented ??
+                                                                false)
+                                                                ? 'Rented/Leased'
+                                                                : 'Owned';
+
+                                                            await _addToSOV(
+                                                              subdestination
+                                                                  .id ??
+                                                                  "",
+                                                              occupancy:
+                                                              occupancy,
+                                                              campusName:
+                                                              campusId,
+                                                            );
+                                                          }
+
+                                                          if (!mounted)
+                                                            return;
+
+                                                          setState(() {
+                                                            selectedIds
+                                                                .clear();
+                                                            isSelectionMode =
+                                                            false;
+                                                            isLoadingAddToCampus =
+                                                            false;
+                                                          });
+
+                                                          await _fetchAllData();
+
+                                                          if (context
+                                                              .mounted) {
+                                                            widget
+                                                                .onConfirmCallback
+                                                                ?.call();
+                                                            _getData();
+                                                            _initializeClusterManager();
+                                                            await _refreshData();
+                                                            Navigator.of(
+                                                                context)
+                                                                .pop(
+                                                                true);
+                                                          }
+                                                        } finally {
+                                                          if (context
+                                                              .mounted) {
+                                                            setStateDialog(
                                                                     () {
                                                                   confirmload =
-                                                                      true;
+                                                                  false;
                                                                 });
-
-                                                                try {
-                                                                  final provider =
-                                                                      Provider.of<
-                                                                          MyLocationListProvider>(
-                                                                    context,
-                                                                    listen:
-                                                                        false,
-                                                                  );
-
-                                                                  final campusId = provider
-                                                                          .locationProfile
-                                                                          ?.finalAddress
-                                                                          ?.campusId ??
-                                                                      "";
-
-                                                                  for (final id
-                                                                      in tempSelectedIds) {
-                                                                    final subdestination =
-                                                                        filteredSubdestinations
-                                                                            .firstWhere(
-                                                                      (e) =>
-                                                                          e.id ==
-                                                                          id,
-                                                                    );
-
-                                                                    final occupancy = (subdestination.rented ??
-                                                                            false)
-                                                                        ? 'Rented/Leased'
-                                                                        : 'Owned';
-
-                                                                    await _addToSOV(
-                                                                      subdestination
-                                                                              .id ??
-                                                                          "",
-                                                                      occupancy:
-                                                                          occupancy,
-                                                                      campusName:
-                                                                          campusId,
-                                                                    );
-                                                                  }
-
-                                                                  if (!mounted)
-                                                                    return;
-
-                                                                  setState(() {
-                                                                    selectedIds
-                                                                        .clear();
-                                                                    isSelectionMode =
-                                                                        false;
-                                                                    isLoadingAddToCampus =
-                                                                        false;
-                                                                  });
-
-                                                                  await _fetchAllData();
-
-                                                                  if (context
-                                                                      .mounted) {
-                                                                    widget
-                                                                        .onConfirmCallback
-                                                                        ?.call();
-                                                                    _getData();
-                                                                    _initializeClusterManager();
-                                                                    await _refreshData();
-                                                                    Navigator.of(
-                                                                            context)
-                                                                        .pop(
-                                                                            true);
-                                                                  }
-                                                                } finally {
-                                                                  if (context
-                                                                      .mounted) {
-                                                                    setStateDialog(
-                                                                        () {
-                                                                      confirmload =
-                                                                          false;
-                                                                    });
-                                                                  }
-                                                                }
-                                                              },
-                                                        child: confirmload
-                                                            ? const SizedBox(
-                                                                width: 20,
-                                                                height: 20,
-                                                                child:
-                                                                    CircularProgressIndicator(
-                                                                  strokeWidth:
-                                                                      2,
-                                                                  color: Colors
-                                                                      .white,
-                                                                ),
-                                                              )
-                                                            : const Text(
-                                                                "Confirm"),
-                                                      ),
-                                                    ],
-                                                  );
-                                                },
-                                              );
-                                            },
-                                          );
-                                        },
-                                        child: isLoadingAddToCampus
-                                            ? const SizedBox(
-                                                width: 20,
-                                                height: 20,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  valueColor:
-                                                      AlwaysStoppedAnimation<
-                                                          Color>(Colors.white),
-                                                ),
-                                              )
-                                            : const Text(
-                                                'Confirm Add to Campus',
-                                                style: TextStyle(
-                                                  color: Colors.black,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 16,
-                                                ),
-                                              ),
+                                                          }
+                                                        }
+                                                      },
+                                                      child: confirmload
+                                                          ? const SizedBox(
+                                                        width: 20,
+                                                        height: 20,
+                                                        child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth:
+                                                          2,
+                                                          color: Colors
+                                                              .white,
+                                                        ),
+                                                      )
+                                                          : const Text(
+                                                          "Confirm"),
+                                                    ),
+                                                  ],
+                                                );
+                                              },
+                                            );
+                                          },
+                                        );
+                                      },
+                                      child: isLoadingAddToCampus
+                                          ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child:
+                                        CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          valueColor:
+                                          AlwaysStoppedAnimation<
+                                              Color>(Colors.white),
+                                        ),
+                                      )
+                                          : const Text(
+                                        'Confirm Add to Campus',
+                                        style: TextStyle(
+                                          color: Colors.black,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 16,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      });
-    });
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          });
+        });
   }
 
   void _showErrorSnackBar() {
@@ -3241,124 +3390,138 @@ class _LocationProfileState extends State<LocationProfile>
                     /// LOADING
                     if (provider.isGalleryLoading || provider.isUploadingImage)
                       SizedBox(
-                        height: MediaQuery.of(context).size.height / 3.5,
+                        height: MediaQuery
+                            .of(context)
+                            .size
+                            .height / 3.5,
                         child: const Center(child: CircularProgressIndicator()),
                       )
 
                     /// IMAGES
-                    else if (totalItemCount > 0)
-                      Column(
-                        children: [
-                          Container(
-                            height: MediaQuery.of(context).size.height / 3.5,
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.surface,
-                            ),
-                            child: PageView.builder(
-                              itemCount: totalItemCount,
-                              itemBuilder: (context, index) {
-                                /// 1️⃣ LOCAL IMAGES (picked, not yet uploaded)
-                                if (index < _images.length) {
-                                  return _buildLocalImage(
-                                      _images[index], index);
-                                }
-
-                                /// 2️⃣ GALLERY MEDIA FROM API
-                                final galleryStartIndex = _images.length;
-                                final galleryEndIndex =
-                                    _images.length + galleryCount;
-
-                                if (index >= galleryStartIndex &&
-                                    index < galleryEndIndex) {
-                                  final galleryIndex = index - _images.length;
-                                  final item =
-                                      provider.galleryMedia[galleryIndex];
-                                  final String? imageUrl = item['url'] is List
-                                      ? (item['url'] as List).isNotEmpty
-                                          ? item['url'][0]?.toString()
-                                          : null
-                                      : item['url']?.toString();
-                                  // final String? imageUrl =
-                                  //     item['url'];
-                                  final String name = item['name'] ?? '';
-                                  final String isMedia =
-                                      item['is_location_media'].toString();
-                                  final String date = item['date'] ?? '';
-                                  final String time = item['time'] ?? '';
-
-                                  if (imageUrl == null || imageUrl.isEmpty) {
-                                    return const Center(
-                                      child: Icon(Icons.broken_image_outlined,
-                                          size: 48),
-                                    );
-                                  }
-
-                                  return _buildServerImage(
-                                    isMedia,
-                                    Screenshots(
-                                      imageUrl: imageUrl,
-                                      name: name,
-                                      date: date,
-                                      time: time,
-                                    ),
-                                    galleryIndex,
-                                    provider,
-                                  );
-                                }
-
-                                /// 3️⃣ SCREENSHOTS FROM PROFILE
-                                final screenshotsStartIndex = galleryEndIndex;
-                                final screenshotsEndIndex =
-                                    galleryEndIndex + screenshotsCount;
-
-                                if (index >= screenshotsStartIndex &&
-                                    index < screenshotsEndIndex) {
-                                  final screenshotIndex =
-                                      index - screenshotsStartIndex;
-                                  final screenshot =
-                                      profile!.screenshots![screenshotIndex];
-
-                                  // ✅ Handle missing imageUrl in screenshots too
-                                  if (screenshot.imageUrl == null ||
-                                      screenshot.imageUrl!.isEmpty) {
-                                    return const Center(
-                                      child: Icon(Icons.broken_image_outlined,
-                                          size: 48),
-                                    );
-                                  }
-
-                                  return _buildServerImage(
-                                    '1',
-                                    screenshot,
-                                    screenshotIndex,
-                                    provider,
-                                  );
-                                }
-
-                                /// 4️⃣ GOOGLE STREET VIEW (only if geocodingScore == 5)
-                                if (showGoogleImage) {
-                                  return _buildGoogleImage(profile);
-                                }
-
-                                return const SizedBox();
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 50),
-                        ],
-                      )
-
-                    /// EMPTY
                     else
-                      SizedBox(
-                        height: MediaQuery.of(context).size.height / 3,
-                        child: Center(
-                          child: Text(
-                            LanguageService.getTranslated(context, "no_images"),
-                            style: typography.Body1,
+                      if (totalItemCount > 0)
+                        Column(
+                          children: [
+                            Container(
+                              height: MediaQuery
+                                  .of(context)
+                                  .size
+                                  .height / 3.5,
+                              decoration: BoxDecoration(
+                                color: Theme
+                                    .of(context)
+                                    .colorScheme
+                                    .surface,
+                              ),
+                              child: PageView.builder(
+                                itemCount: totalItemCount,
+                                itemBuilder: (context, index) {
+                                  /// 1️⃣ LOCAL IMAGES (picked, not yet uploaded)
+                                  if (index < _images.length) {
+                                    return _buildLocalImage(
+                                        _images[index], index);
+                                  }
+
+                                  /// 2️⃣ GALLERY MEDIA FROM API
+                                  final galleryStartIndex = _images.length;
+                                  final galleryEndIndex =
+                                      _images.length + galleryCount;
+
+                                  if (index >= galleryStartIndex &&
+                                      index < galleryEndIndex) {
+                                    final galleryIndex = index - _images.length;
+                                    final item =
+                                    provider.galleryMedia[galleryIndex];
+                                    final String? imageUrl = item['url'] is List
+                                        ? (item['url'] as List).isNotEmpty
+                                        ? item['url'][0]?.toString()
+                                        : null
+                                        : item['url']?.toString();
+                                    // final String? imageUrl =
+                                    //     item['url'];
+                                    final String name = item['name'] ?? '';
+                                    final String isMedia =
+                                    item['is_location_media'].toString();
+                                    final String date = item['date'] ?? '';
+                                    final String time = item['time'] ?? '';
+
+                                    if (imageUrl == null || imageUrl.isEmpty) {
+                                      return const Center(
+                                        child: Icon(Icons.broken_image_outlined,
+                                            size: 48),
+                                      );
+                                    }
+
+                                    return _buildServerImage(
+                                      isMedia,
+                                      Screenshots(
+                                        imageUrl: imageUrl,
+                                        name: name,
+                                        date: date,
+                                        time: time,
+                                      ),
+                                      galleryIndex,
+                                      provider,
+                                    );
+                                  }
+
+                                  /// 3️⃣ SCREENSHOTS FROM PROFILE
+                                  final screenshotsStartIndex = galleryEndIndex;
+                                  final screenshotsEndIndex =
+                                      galleryEndIndex + screenshotsCount;
+
+                                  if (index >= screenshotsStartIndex &&
+                                      index < screenshotsEndIndex) {
+                                    final screenshotIndex =
+                                        index - screenshotsStartIndex;
+                                    final screenshot =
+                                    profile!.screenshots![screenshotIndex];
+
+                                    // ✅ Handle missing imageUrl in screenshots too
+                                    if (screenshot.imageUrl == null ||
+                                        screenshot.imageUrl!.isEmpty) {
+                                      return const Center(
+                                        child: Icon(Icons.broken_image_outlined,
+                                            size: 48),
+                                      );
+                                    }
+
+                                    return _buildServerImage(
+                                      '1',
+                                      screenshot,
+                                      screenshotIndex,
+                                      provider,
+                                    );
+                                  }
+
+                                  /// 4️⃣ GOOGLE STREET VIEW (only if geocodingScore == 5)
+                                  if (showGoogleImage) {
+                                    return _buildGoogleImage(profile);
+                                  }
+
+                                  return const SizedBox();
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 50),
+                          ],
+                        )
+
+                      /// EMPTY
+                      else
+                        SizedBox(
+                          height: MediaQuery
+                              .of(context)
+                              .size
+                              .height / 3,
+                          child: Center(
+                            child: Text(
+                              LanguageService.getTranslated(
+                                  context, "no_images"),
+                              style: typography.Body1,
+                            ),
                           ),
                         ),
-                      ),
                   ],
                 ),
               ),
@@ -3374,7 +3537,9 @@ class _LocationProfileState extends State<LocationProfile>
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 30, vertical: 12),
-                    color: Theme.of(context).scaffoldBackgroundColor,
+                    color: Theme
+                        .of(context)
+                        .scaffoldBackgroundColor,
                     child: CustomButton(
                       type: ButtonType.elevated,
                       onPressed: _pickImage,
@@ -3412,12 +3577,10 @@ class _LocationProfileState extends State<LocationProfile>
     }
   }
 
-  Widget _buildServerImage(
-    String isMedia,
-    Screenshots screenshot,
-    int screenshotIndex,
-    MyLocationListProvider provider,
-  ) {
+  Widget _buildServerImage(String isMedia,
+      Screenshots screenshot,
+      int screenshotIndex,
+      MyLocationListProvider provider,) {
     final String? url = screenshot.imageUrl;
 
     if (url == null || url.isEmpty) {
@@ -3456,51 +3619,52 @@ class _LocationProfileState extends State<LocationProfile>
                 child: isMedia == "false"
                     ? const SizedBox() // Don't show delete icon for location media
                     : _deleteIcon(
-                        onTap: () async {
-                          final item = provider.galleryMedia[screenshotIndex];
-                          final String? imageId = item['id'] as String?;
-                          final locationId = provider
-                              .locationProfile?.finalAddress?.locationId;
+                  onTap: () async {
+                    final item = provider.galleryMedia[screenshotIndex];
+                    final String? imageId = item['id'] as String?;
+                    final locationId = provider
+                        .locationProfile?.finalAddress?.locationId;
 
-                          if (imageId == null || locationId == null) return;
+                    if (imageId == null || locationId == null) return;
 
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              title: const Text('Delete Image?'),
-                              content:
-                                  const Text('This action cannot be undone.'),
-                              actions: [
-                                TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('Cancel')),
-                                TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text('Delete')),
-                              ],
-                            ),
-                          );
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (_) =>
+                          AlertDialog(
+                            title: const Text('Delete Image?'),
+                            content:
+                            const Text('This action cannot be undone.'),
+                            actions: [
+                              TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Cancel')),
+                              TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, true),
+                                  child: const Text('Delete')),
+                            ],
+                          ),
+                    );
 
-                          if (confirmed != true) return;
+                    if (confirmed != true) return;
 
-                          await provider.deleteGalleryImage(
-                            context: context,
-                            locationId: locationId,
-                            imageId: imageId,
-                            imageUrl: url,
-                            // <-- pass image_url from galleryMedia item
-                            index: screenshotIndex,
-                          );
-                          // await provider.deleteGalleryImage(
-                          //   context: context,
-                          //   locationId: locationId,
-                          //   imageId: imageId,        // <-- passing imageId just like documentId
-                          //   index: screenshotIndex,
-                          // );
-                        },
-                      )),
+                    await provider.deleteGalleryImage(
+                      context: context,
+                      locationId: locationId,
+                      imageId: imageId,
+                      imageUrl: url,
+                      // <-- pass image_url from galleryMedia item
+                      index: screenshotIndex,
+                    );
+                    // await provider.deleteGalleryImage(
+                    //   context: context,
+                    //   locationId: locationId,
+                    //   imageId: imageId,        // <-- passing imageId just like documentId
+                    //   index: screenshotIndex,
+                    // );
+                  },
+                )),
 
             /// BOTTOM INFO OVERLAY
             Positioned(
@@ -3519,15 +3683,16 @@ class _LocationProfileState extends State<LocationProfile>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+
                     /// NAME
                     Text(
                       isMedia == "false"
                           ? screenshot.name?.isNotEmpty == true
-                              ? "data parameter : " + screenshot.name!
-                              : 'Unknown'
+                          ? "data parameter : " + screenshot.name!
+                          : 'Unknown'
                           : screenshot.name?.isNotEmpty == true
-                              ? screenshot.name!
-                              : 'Unknown',
+                          ? screenshot.name!
+                          : 'Unknown',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -3563,7 +3728,7 @@ class _LocationProfileState extends State<LocationProfile>
         .trim()
         .replaceAll("'", "")
         .replaceAll('"', "");
-        
+
     final String html = '''
       <!DOCTYPE html>
       <html>
@@ -3592,12 +3757,19 @@ class _LocationProfileState extends State<LocationProfile>
       builder: (context) {
         return Dialog(
           insetPadding: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16)),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: SizedBox(
-              height: MediaQuery.of(context).size.height * 0.7,
-              width: MediaQuery.of(context).size.width,
+              height: MediaQuery
+                  .of(context)
+                  .size
+                  .height * 0.7,
+              width: MediaQuery
+                  .of(context)
+                  .size
+                  .width,
               child: Stack(
                 children: [
                   WebViewWidget(controller: controller),
@@ -3605,7 +3777,8 @@ class _LocationProfileState extends State<LocationProfile>
                     top: 8,
                     right: 8,
                     child: IconButton(
-                      icon: const Icon(Icons.close, color: Colors.black, size: 30),
+                      icon: const Icon(
+                          Icons.close, color: Colors.black, size: 30),
                       onPressed: () => Navigator.pop(context),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.white70,
@@ -3647,12 +3820,14 @@ class _LocationProfileState extends State<LocationProfile>
             borderRadius: BorderRadius.circular(16),
             child: Stack(
               children: [
+
                 /// IMAGE
                 Positioned.fill(
                   child: CachedNetworkImage(
                     imageUrl: imageUrl,
                     fit: BoxFit.cover,
-                    placeholder: (context, url) => const Center(
+                    placeholder: (context, url) =>
+                    const Center(
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     errorWidget: (context, url, error) {
@@ -3762,85 +3937,86 @@ class _LocationProfileState extends State<LocationProfile>
                   )
 
                 /// EMPTY
-                else if (provider.documents.isEmpty &&
-                    !provider.isDocumentsLoading)
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 60),
-                      child: Text("No Documents", style: typography.Body1),
-                    ),
-                  )
-
-                /// EXISTING DOCUMENT LIST
                 else
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: provider.documents.length,
-                    itemBuilder: (context, index) {
-                      final doc = provider.documents[index];
+                  if (provider.documents.isEmpty &&
+                      !provider.isDocumentsLoading)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 60),
+                        child: Text("No Documents", style: typography.Body1),
+                      ),
+                    )
 
-                      return Card(
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.description),
-                              const SizedBox(width: 10),
-                              // Text(doc.
+                  /// EXISTING DOCUMENT LIST
+                  else
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: provider.documents.length,
+                      itemBuilder: (context, index) {
+                        final doc = provider.documents[index];
 
-                              /// DOCUMENT NAME
-                              Expanded(
-                                child: InkWell(
-                                  onTap: doc.url!.isEmpty
-                                      ? null
-                                      : () => _previewDocument(doc.url!),
-                                  child: Text(
-                                    doc.name!,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.description),
+                                const SizedBox(width: 10),
+                                // Text(doc.
+
+                                /// DOCUMENT NAME
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: doc.url!.isEmpty
+                                        ? null
+                                        : () => _previewDocument(doc.url!),
+                                    child: Text(
+                                      doc.name!,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (doc.isLocationMedia!) ...[
-                                provider.deletingDocumentId == doc.id
-                                    ? const SizedBox(
-                                        height: 24,
-                                        width: 24,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : IconButton(
-                                        icon: const Icon(
-                                          Icons.delete,
-                                          color: Colors.red,
-                                        ),
-                                        onPressed: () async {
-                                          final locationId = provider
-                                              .locationProfile!.locationId!;
+                                if (doc.isLocationMedia!) ...[
+                                  provider.deletingDocumentId == doc.id
+                                      ? const SizedBox(
+                                    height: 24,
+                                    width: 24,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                      : IconButton(
+                                    icon: const Icon(
+                                      Icons.delete,
+                                      color: Colors.red,
+                                    ),
+                                    onPressed: () async {
+                                      final locationId = provider
+                                          .locationProfile!.locationId!;
 
-                                          await provider.deleteDocument(
-                                            context: context,
-                                            locationId: locationId,
-                                            documentId: doc.id!,
-                                            imageUrl: doc.url!.isNotEmpty
-                                                ? doc.url!
-                                                : "",
-                                          );
-                                        },
-                                      ),
+                                      await provider.deleteDocument(
+                                        context: context,
+                                        locationId: locationId,
+                                        documentId: doc.id!,
+                                        imageUrl: doc.url!.isNotEmpty
+                                            ? doc.url!
+                                            : "",
+                                      );
+                                    },
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
 
                 /// SELECTED FILE PREVIEW
                 if (_selectedFiles.isNotEmpty) ...[
@@ -3868,7 +4044,8 @@ class _LocationProfileState extends State<LocationProfile>
                           style: const TextStyle(color: Colors.white),
                         ),
                         subtitle: Text(
-                          "${(file.size / (1024 * 1024)).toStringAsFixed(2)} MB",
+                          "${(file.size / (1024 * 1024)).toStringAsFixed(
+                              2)} MB",
                           style: TextStyle(
                             color: isTooLarge ? Colors.red : Colors.white70,
                           ),
@@ -3897,76 +4074,76 @@ class _LocationProfileState extends State<LocationProfile>
                       return CustomButton(
                         type: ButtonType.elevated,
                         onPressed: (_isSizeExceeded ||
-                                provider.isUploadingDocument)
+                            provider.isUploadingDocument)
                             ? null
                             : () async {
-                                /// STEP 1: Pick files
-                                await _pickDocuments();
+                          /// STEP 1: Pick files
+                          await _pickDocuments();
 
-                                if (_isSizeExceeded || _selectedFiles.isEmpty) {
-                                  return;
-                                }
+                          if (_isSizeExceeded || _selectedFiles.isEmpty) {
+                            return;
+                          }
 
-                                final locationId =
-                                    provider.locationProfile!.locationId!;
+                          final locationId =
+                          provider.locationProfile!.locationId!;
 
-                                /// STEP 2: Upload each file
-                                for (var file in _selectedFiles) {
-                                  try {
-                                    if (file.path != null) {
-                                      await provider.uploadDocument(
-                                        context: context,
-                                        locationId: locationId,
-                                        file: File(file.path!),
-                                        fileName: file.name,
-                                      );
-                                    } else if (file.bytes != null) {
-                                      await provider.uploadDocumentFromBytes(
-                                        context: context,
-                                        locationId: locationId,
-                                        bytes: file.bytes!,
-                                        fileName: file.name,
-                                      );
-                                    }
-                                  } catch (e) {
-                                    debugPrint("Upload error: $e");
-                                  }
-                                }
-
-                                /// STEP 3: Clear selected files
-                                setState(() {
-                                  _selectedFiles.clear();
-                                });
-
-                                /// STEP 4: Refresh document list
-                                await provider.fetchDocuments(
+                          /// STEP 2: Upload each file
+                          for (var file in _selectedFiles) {
+                            try {
+                              if (file.path != null) {
+                                await provider.uploadDocument(
                                   context: context,
                                   locationId: locationId,
-                                  forceRefresh: true,
+                                  file: File(file.path!),
+                                  fileName: file.name,
                                 );
-                              },
+                              } else if (file.bytes != null) {
+                                await provider.uploadDocumentFromBytes(
+                                  context: context,
+                                  locationId: locationId,
+                                  bytes: file.bytes!,
+                                  fileName: file.name,
+                                );
+                              }
+                            } catch (e) {
+                              debugPrint("Upload error: $e");
+                            }
+                          }
+
+                          /// STEP 3: Clear selected files
+                          setState(() {
+                            _selectedFiles.clear();
+                          });
+
+                          /// STEP 4: Refresh document list
+                          await provider.fetchDocuments(
+                            context: context,
+                            locationId: locationId,
+                            forceRefresh: true,
+                          );
+                        },
                         child: provider.isUploadingDocument
                             ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.black,
-                                ),
-                              )
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
                             : Row(
-                                children: const [
-                                  Icon(Icons.upload_sharp, color: Colors.black),
-                                  SizedBox(width: 20),
-                                  Text(
-                                    "Upload relevant document(s)",
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
+                          children: const [
+                            Icon(Icons.upload_sharp, color: Colors.black),
+                            SizedBox(width: 20),
+                            Text(
+                              "Upload relevant document(s)",
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
                               ),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),
@@ -4021,20 +4198,21 @@ class _LocationProfileState extends State<LocationProfile>
 
                   final confirmed = await showDialog<bool>(
                     context: context,
-                    builder: (_) => AlertDialog(
-                      title: const Text('Delete document?'),
-                      content: const Text('This action cannot be undone.'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context, false),
-                          child: const Text('Cancel'),
+                    builder: (_) =>
+                        AlertDialog(
+                          title: const Text('Delete document?'),
+                          content: const Text('This action cannot be undone.'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('Cancel'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Delete'),
+                            ),
+                          ],
                         ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(context, true),
-                          child: const Text('Delete'),
-                        ),
-                      ],
-                    ),
                   );
 
                   if (confirmed == true) {
@@ -4066,78 +4244,78 @@ class _LocationProfileState extends State<LocationProfile>
 
         return _isBottomSheetExpanded
             ? Scrollbar(
-                thumbVisibility: true,
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Column(
-                      children: List.generate(provider.allAcitivityLogs.length,
-                          (index) {
-                        final log = provider.allAcitivityLogs[index];
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Column(
+                children: List.generate(provider.allAcitivityLogs.length,
+                        (index) {
+                      final log = provider.allAcitivityLogs[index];
 
-                        final action = log.action ?? "";
-                        final targetId = log.targetId?.toString() ?? "";
-                        final time = log.at?.iSeconds ?? 0;
+                      final action = log.action ?? "";
+                      final targetId = log.targetId?.toString() ?? "";
+                      final time = log.at?.iSeconds ?? 0;
 
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: Colors.grey[800],
-                                child: const Text(
-                                  "N",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: Colors.grey[800],
+                              child: const Text(
+                                "N",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    action,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                    ),
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      action,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                      ),
+                                  // const SizedBox(height: 4),
+                                  // Text(
+                                  //   "Location • $targetId",
+                                  //   maxLines: 2,
+                                  //   overflow: TextOverflow.ellipsis,
+                                  //   style: TextStyle(
+                                  //     color: Colors.grey[400],
+                                  //     fontSize: 13,
+                                  //   ),
+                                  // ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    _formatTimestamp(time),
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    // const SizedBox(height: 4),
-                                    // Text(
-                                    //   "Location • $targetId",
-                                    //   maxLines: 2,
-                                    //   overflow: TextOverflow.ellipsis,
-                                    //   style: TextStyle(
-                                    //     color: Colors.grey[400],
-                                    //     fontSize: 13,
-                                    //   ),
-                                    // ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _formatTimestamp(time),
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ),
-                  ),
-                ),
-              )
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+              ),
+            ),
+          ),
+        )
             : const SizedBox();
       },
     );
@@ -4187,7 +4365,7 @@ class _LocationProfileState extends State<LocationProfile>
                                     backgroundColor: Colors.grey[800],
                                     child: Text(
                                       log.user != null &&
-                                              log.user!.name!.isNotEmpty
+                                          log.user!.name!.isNotEmpty
                                           ? log.user!.name![0].toUpperCase()
                                           : "?",
                                       style: const TextStyle(
@@ -4202,7 +4380,7 @@ class _LocationProfileState extends State<LocationProfile>
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                      CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           log.user?.name ?? "Unknown",
@@ -4229,7 +4407,7 @@ class _LocationProfileState extends State<LocationProfile>
                               /// Message
                               Container(
                                 padding:
-                                    const EdgeInsets.only(top: 12, left: 5),
+                                const EdgeInsets.only(top: 12, left: 5),
                                 child: Text(
                                   log.comment ?? "",
                                   style: const TextStyle(
@@ -4255,7 +4433,7 @@ class _LocationProfileState extends State<LocationProfile>
               bottom: 0,
               child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 color: Colors.black,
                 child: Row(
                   children: [
@@ -4286,77 +4464,78 @@ class _LocationProfileState extends State<LocationProfile>
                             child: IconButton(
                               icon: _isSending
                                   ? const SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
                                   : const Icon(Icons.send, color: Colors.black),
                               onPressed: _isSending
                                   ? null
                                   : () async {
-                                      final commentText =
-                                          _commentController.text.trim();
-                                      if (commentText.isNotEmpty) {
-                                        setState(() {
-                                          _isSending = true;
-                                        });
+                                final commentText =
+                                _commentController.text.trim();
+                                if (commentText.isNotEmpty) {
+                                  setState(() {
+                                    _isSending = true;
+                                  });
 
-                                        try {
-                                          // 🔹 1. Call the provider API
-                                          final response =
-                                              await locationProfileProvider
-                                                  .addCommentsLocation(
-                                            context,
-                                            locationProfileProvider
-                                                .locationProfile!
-                                                .finalAddress!
-                                                .locationId
-                                                .toString(),
-                                            commentText,
-                                          );
+                                  try {
+                                    // 🔹 1. Call the provider API
+                                    final response =
+                                    await locationProfileProvider
+                                        .addCommentsLocation(
+                                      context,
+                                      locationProfileProvider
+                                          .locationProfile!
+                                          .finalAddress!
+                                          .locationId
+                                          .toString(),
+                                      commentText,
+                                    );
 
-                                          // 🔹 2. If API returned success and comments
-                                          if (response != null &&
-                                              response['location_comments'] !=
-                                                  null) {
-                                            // ✅ Declare updatedComments locally here
-                                            final updatedComments =
-                                                (response['location_comments']
-                                                        as List)
-                                                    .map((c) => LocationComments
-                                                        .fromJson(c))
-                                                    .toList();
+                                    // 🔹 2. If API returned success and comments
+                                    if (response != null &&
+                                        response['location_comments'] !=
+                                            null) {
+                                      // ✅ Declare updatedComments locally here
+                                      final updatedComments =
+                                      (response['location_comments']
+                                      as List)
+                                          .map((c) =>
+                                          LocationComments
+                                              .fromJson(c))
+                                          .toList();
 
-                                            // 🔹 3. Update provider data
-                                            locationProfileProvider
-                                                    .locationProfile!
-                                                    .locationComments =
-                                                updatedComments;
+                                      // 🔹 3. Update provider data
+                                      locationProfileProvider
+                                          .locationProfile!
+                                          .locationComments =
+                                          updatedComments;
 
-                                            // 🔹 4. Notify listeners to rebuild UI
-                                            locationProfileProvider
-                                                .notifyListeners();
+                                      // 🔹 4. Notify listeners to rebuild UI
+                                      locationProfileProvider
+                                          .notifyListeners();
 
-                                            // 🔹 5. Clear text field
-                                            _commentController.clear();
-                                          }
-                                        } catch (e) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            const SnackBar(
-                                                content: Text(
-                                                    "Failed to send comment")),
-                                          );
-                                        } finally {
-                                          setState(() {
-                                            _isSending = false;
-                                          });
-                                        }
-                                      }
-                                    },
+                                      // 🔹 5. Clear text field
+                                      _commentController.clear();
+                                    }
+                                  } catch (e) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              "Failed to send comment")),
+                                    );
+                                  } finally {
+                                    setState(() {
+                                      _isSending = false;
+                                    });
+                                  }
+                                }
+                              },
                             ),
                           ),
                         ),
@@ -4386,8 +4565,8 @@ class _LocationProfileState extends State<LocationProfile>
           dataCompleteness: (location.dataCompleteness == null
               ? ''
               : (location.dataCompleteness! == 0
-                  ? '1'
-                  : location.dataCompleteness!.toString())),
+              ? '1'
+              : location.dataCompleteness!.toString())),
           // scoreToStar(
           //     location.dataCompleteness == 0 ? 1 : location.dataCompleteness),
           hazards: location.hazard ?? {},
@@ -4412,159 +4591,183 @@ class _LocationProfileState extends State<LocationProfile>
     var typography = CustomTypography(context);
     return Consumer<MyLocationListProvider>(
         builder: (context, locationProfileProvider, child) {
-      return Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          children: [
-            ListTile(
-              title: Text(
-                '${widget.accountName}/${widget.subAccountName}-${widget.sovName}/${locationProfileProvider.locationProfile?.finalAddress?.locationIdForRef ?? ''}${formatLocationText((int.tryParse(widget.page) ?? 1) + 0, (int.tryParse(widget.totalPages!) ?? 1))}',
-                style: typography.H6.copyWith(height: 1.2),
-              ),
-              trailing: IconButton(
-                icon: Icon(Icons.close),
-                onPressed: () {
-                  setState(() {
-                    _isBottomSheetFullScreen = false;
-                  });
-                },
-              ),
+          return Container(
+            decoration: BoxDecoration(
+              color: Theme
+                  .of(context)
+                  .colorScheme
+                  .surface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
             ),
-            Divider(),
-            Expanded(
-              child: ListView(
-                children: [
-                  ListTile(
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            locationProfileProvider.locationProfile
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(
+                    '${widget.accountName}/${widget.subAccountName}-${widget
+                        .sovName}/${locationProfileProvider.locationProfile
+                        ?.finalAddress?.locationIdForRef ??
+                        ''}${formatLocationText(
+                        (int.tryParse(widget.page) ?? 1) + 0,
+                        (int.tryParse(widget.totalPages!) ?? 1))}',
+                    style: typography.H6.copyWith(height: 1.2),
+                  ),
+                  trailing: IconButton(
+                    icon: Icon(Icons.close),
+                    onPressed: () {
+                      setState(() {
+                        _isBottomSheetFullScreen = false;
+                      });
+                    },
+                  ),
+                ),
+                Divider(),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      ListTile(
+                        title: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                locationProfileProvider.locationProfile
                                     ?.finalAddress?.locationName ??
-                                '',
-                            style: typography.H6.copyWith(height: 1.2),
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(
-                            Icons.edit,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          onPressed: () async {
-                            final locationProfile =
-                                locationProfileProvider.locationProfile;
-
-                            if (locationProfile == null) return;
-
-                            final score = locationProfile.finalAddress?.score;
-                            print(score);
-
-                            if (score.toString() == "5") {
-                              _editName(locationProfileProvider);
-                              return;
-                            }
-
-                            final result = await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => AddLocationScreen(
-                                  accountId: widget.accountId,
-                                  subAccountId: widget.subAccountId,
-                                  sovId: widget.sovId,
-                                  accountName: widget.accountName,
-                                  subAccountName: widget.subAccountName,
-                                  sovName: widget.sovName,
-                                  locationId: locationProfile.id,
-                                  locationName: locationProfile
-                                          .finalAddress?.locationName ??
-                                      "",
-                                  locationIdForRef: locationProfile
-                                          .finalAddress?.locationIdForRef ??
-                                      "",
-                                  searchQuery: widget.searchQuery ?? "",
-                                  page: widget.page,
-                                  totalPages: widget.totalPages,
-                                ),
+                                    '',
+                                style: typography.H6.copyWith(height: 1.2),
                               ),
-                            );
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.edit,
+                                color: Theme
+                                    .of(context)
+                                    .colorScheme
+                                    .primary,
+                              ),
+                              onPressed: () async {
+                                final locationProfile =
+                                    locationProfileProvider.locationProfile;
 
-                            if (result == true) {
-                              _refreshData();
-                            }
+                                if (locationProfile == null) return;
 
-                            /// 🔹 Refresh profile after successful update
-                            // if (value == true && mounted) {
-                            //   await locationProfileProvider
-                            //       .fetchIndividualLocationProfile(
-                            //     context,
-                            //     locationProfile.id!,
-                            //   );
-                            //   setState(() {});
-                            // }
-                          },
+                                final score = locationProfile.finalAddress
+                                    ?.score;
+                                print(score);
+
+                                if (score.toString() == "5") {
+                                  _editName(locationProfileProvider);
+                                  return;
+                                }
+
+                                final result = await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        AddLocationScreen(
+                                          accountId: widget.accountId,
+                                          subAccountId: widget.subAccountId,
+                                          sovId: widget.sovId,
+                                          accountName: widget.accountName,
+                                          subAccountName: widget.subAccountName,
+                                          sovName: widget.sovName,
+                                          locationId: locationProfile.id,
+                                          locationName: locationProfile
+                                              .finalAddress?.locationName ??
+                                              "",
+                                          locationIdForRef: locationProfile
+                                              .finalAddress?.locationIdForRef ??
+                                              "",
+                                          searchQuery: widget.searchQuery ?? "",
+                                          page: widget.page,
+                                          totalPages: widget.totalPages,
+                                        ),
+                                  ),
+                                );
+
+                                if (result == true) {
+                                  _refreshData();
+                                }
+
+                                /// 🔹 Refresh profile after successful update
+                                // if (value == true && mounted) {
+                                //   await locationProfileProvider
+                                //       .fetchIndividualLocationProfile(
+                                //     context,
+                                //     locationProfile.id!,
+                                //   );
+                                //   setState(() {});
+                                // }
+                              },
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    trailing: Padding(
-                      padding: const EdgeInsets.only(right: 12.0),
-                      child: TooltipTheme(
-                        data: TooltipThemeData(
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surface,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          textStyle: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 14,
-                          ),
-                          padding: EdgeInsets.all(8),
-                          verticalOffset: 20,
-                          preferBelow: false,
-                        ),
-                        child: Tooltip(
-                          showDuration: Duration(seconds: 5),
-                          triggerMode: TooltipTriggerMode.tap,
-                          preferBelow: true,
-                          richMessage: TextSpan(
-                            children: [
-                              TextSpan(
-                                text:
-                                    'Geocode Type: ${locationProfileProvider.locationProfile?.finalAddress?.locationType ?? 'Unknown'}\n',
+                        trailing: Padding(
+                          padding: const EdgeInsets.only(right: 12.0),
+                          child: TooltipTheme(
+                            data: TooltipThemeData(
+                              decoration: BoxDecoration(
+                                color: Theme
+                                    .of(context)
+                                    .colorScheme
+                                    .surface,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              textStyle: TextStyle(
+                                color: Theme
+                                    .of(context)
+                                    .colorScheme
+                                    .onSurface,
+                                fontSize: 14,
+                              ),
+                              padding: EdgeInsets.all(8),
+                              verticalOffset: 20,
+                              preferBelow: false,
+                            ),
+                            child: Tooltip(
+                              showDuration: Duration(seconds: 5),
+                              triggerMode: TooltipTriggerMode.tap,
+                              preferBelow: true,
+                              richMessage: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text:
+                                    'Geocode Type: ${locationProfileProvider
+                                        .locationProfile?.finalAddress
+                                        ?.locationType ?? 'Unknown'}\n',
+                                    style: typography.Subtitle1,
+                                  ),
+                                  // Comma seperated
+                                  TextSpan(
+                                    text:
+                                    'Property Type: ${locationProfileProvider
+                                        .locationProfile?.finalAddress
+                                        ?.placeTypes?.join(', ') ??
+                                        'Unknown'}\n',
+                                    style: typography.Subtitle1,
+                                  ),
+                                ],
                                 style: typography.Subtitle1,
                               ),
-                              // Comma seperated
-                              TextSpan(
-                                text:
-                                    'Property Type: ${locationProfileProvider.locationProfile?.finalAddress?.placeTypes?.join(', ') ?? 'Unknown'}\n',
-                                style: typography.Subtitle1,
+                              child: Icon(
+                                Icons.info,
                               ),
-                            ],
-                            style: typography.Subtitle1,
-                          ),
-                          child: Icon(
-                            Icons.info,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  Text(
-                    "" +
-                        (locationProfileProvider
-                                    .locationProfile?.finalAddress?.longitude ??
+                      Text(
+                        "" +
+                            (locationProfileProvider
+                                .locationProfile?.finalAddress?.longitude ??
                                 '')
-                            .toString(),
-                    style: typography.Body1,
-                  ),
+                                .toString(),
+                        style: typography.Body1,
+                      ),
 
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        /*RatingSlider(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            /*RatingSlider(
                             progress: context
                                 .read<LocationProfileProvider>()
                                 .result
@@ -4576,99 +4779,104 @@ class _LocationProfileState extends State<LocationProfile>
                             thumbColor: Colors.amberAccent,
                             textColor: Colors.white,
                           ),*/
-                        RatingWidget(
-                            score: context
+                            RatingWidget(
+                                score: context
                                     .read<MyLocationListProvider>()
                                     .locationProfile
                                     ?.finalAddress
                                     ?.score ??
-                                0),
-                        (locationProfileProvider
-                                        .locationProfile?.finalAddress?.score ??
-                                    0) ==
+                                    0),
+                            (locationProfileProvider
+                                .locationProfile?.finalAddress?.score ??
+                                0) ==
                                 5
-                            ? SvgPicture.asset('assets/images/certified.svg')
-                            : SizedBox.shrink(),
-                      ],
-                    ),
-                  ),
-                  Divider(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          LanguageService.getTranslated(context, "address"),
-                          style: typography.H6.copyWith(height: 1.2),
+                                ? SvgPicture.asset(
+                                'assets/images/certified.svg')
+                                : SizedBox.shrink(),
+                          ],
                         ),
-                        Row(
+                      ),
+                      Divider(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Consumer<UserProfileProvider>(
-                                builder: (context, userProfileProvider, child) {
-                              var trialStatus =
-                                  userProfileProvider.trialInfo['status'] ?? '';
-                              return IconButton(
-                                icon: Icon(Icons.download),
-                                onPressed: trialStatus.isNotEmpty
-                                    ? null
-                                    : () {
-                                        showDialog(
-                                          context: context,
-                                          builder: (BuildContext context) {
-                                            return ExportDialog(
-                                              accountId: widget.accountId,
-                                              subAccountId: widget.subAccountId,
-                                              sovId: widget.sovId,
-                                              locationId: [
-                                                locationProfileProvider
-                                                        .locationProfile
-                                                        ?.finalAddress
-                                                        ?.locationId ??
-                                                    ''
-                                              ],
-                                            );
-                                          },
-                                        );
-                                      },
-                              );
-                            }),
-                            // edit location
-                            (locationProfileProvider.locationProfile
-                                            ?.finalAddress?.score ??
-                                        0) ==
+                            Text(
+                              LanguageService.getTranslated(context, "address"),
+                              style: typography.H6.copyWith(height: 1.2),
+                            ),
+                            Row(
+                              children: [
+                                Consumer<UserProfileProvider>(
+                                    builder: (context, userProfileProvider,
+                                        child) {
+                                      var trialStatus =
+                                          userProfileProvider
+                                              .trialInfo['status'] ?? '';
+                                      return IconButton(
+                                        icon: Icon(Icons.download),
+                                        onPressed: trialStatus.isNotEmpty
+                                            ? null
+                                            : () {
+                                          showDialog(
+                                            context: context,
+                                            builder: (BuildContext context) {
+                                              return ExportDialog(
+                                                accountId: widget.accountId,
+                                                subAccountId: widget
+                                                    .subAccountId,
+                                                sovId: widget.sovId,
+                                                locationId: [
+                                                  locationProfileProvider
+                                                      .locationProfile
+                                                      ?.finalAddress
+                                                      ?.locationId ??
+                                                      ''
+                                                ],
+                                              );
+                                            },
+                                          );
+                                        },
+                                      );
+                                    }),
+                                // edit location
+                                (locationProfileProvider.locationProfile
+                                    ?.finalAddress?.score ??
+                                    0) ==
                                     5
-                                ? SizedBox.shrink()
-                                : IconButton(
+                                    ? SizedBox.shrink()
+                                    : IconButton(
                                     icon: Icon(Icons.edit),
                                     tooltip: 'Edit Address',
                                     onPressed: () async {
                                       var userProfileProvider =
-                                          Provider.of<UserProfileProvider>(
-                                              context,
-                                              listen: false);
+                                      Provider.of<UserProfileProvider>(
+                                          context,
+                                          listen: false);
                                       final trialStatus = userProfileProvider
-                                              .trialInfo['status'] ??
+                                          .trialInfo['status'] ??
                                           '';
                                       final trialSubdestinations =
                                           userProfileProvider.trialInfo[
-                                                  'subDestinations'] ??
+                                          'subDestinations'] ??
                                               0;
                                       if (trialStatus != '' &&
                                           trialSubdestinations < 1) {
                                         showDialog(
                                           context: context,
-                                          barrierColor: Theme.of(context)
+                                          barrierColor: Theme
+                                              .of(context)
                                               .colorScheme
                                               .surfaceContainerLowest,
                                           builder: (BuildContext context) {
                                             return Column(
                                               mainAxisAlignment:
-                                                  MainAxisAlignment.center,
+                                              MainAxisAlignment.center,
                                               children: [
                                                 Row(
                                                   mainAxisAlignment:
-                                                      MainAxisAlignment.end,
+                                                  MainAxisAlignment.end,
                                                   children: [
                                                     IconButton(
                                                       icon: Icon(Icons.close),
@@ -4684,27 +4892,27 @@ class _LocationProfileState extends State<LocationProfile>
                                                   messageTextSpans: [
                                                     TextSpan(
                                                       text:
-                                                          'You\'ve reached your limit for ',
+                                                      'You\'ve reached your limit for ',
                                                       style: CustomTypography(
-                                                              context)
+                                                          context)
                                                           .Body1,
                                                     ),
                                                     TextSpan(
                                                       text:
-                                                          '“editing locations”',
+                                                      '“editing locations”',
                                                       style: CustomTypography(
-                                                              context)
+                                                          context)
                                                           .Body1
                                                           .copyWith(
-                                                            color: AppColors
-                                                                .warning,
-                                                          ),
+                                                        color: AppColors
+                                                            .warning,
+                                                      ),
                                                     ),
                                                     TextSpan(
                                                       text:
-                                                          '.  Consider upgrading your account to unlock more possibilities!',
+                                                      '.  Consider upgrading your account to unlock more possibilities!',
                                                       style: CustomTypography(
-                                                              context)
+                                                          context)
                                                           .Body1,
                                                     ),
                                                   ],
@@ -4724,49 +4932,51 @@ class _LocationProfileState extends State<LocationProfile>
                                         'subAccountName': widget.subAccountName,
                                         'sovName': widget.sovName,
                                         'locationId': locationProfileProvider
-                                                .locationProfile?.id ??
+                                            .locationProfile?.id ??
                                             "",
                                         'searchQuery': widget.searchQuery,
                                         'page': widget.page,
                                         'totalPages': widget.totalPages,
                                       };
                                       var value =
-                                          await Navigator.of(context).push(
+                                      await Navigator.of(context).push(
                                         MaterialPageRoute(
-                                          builder: (_) => AddLocationScreen(
-                                            accountId: widget.accountId,
-                                            subAccountId: widget.subAccountId,
-                                            sovId: widget.sovId,
-                                            accountName: widget.accountName,
-                                            subAccountName:
+                                          builder: (_) =>
+                                              AddLocationScreen(
+                                                accountId: widget.accountId,
+                                                subAccountId: widget
+                                                    .subAccountId,
+                                                sovId: widget.sovId,
+                                                accountName: widget.accountName,
+                                                subAccountName:
                                                 widget.subAccountName,
-                                            sovName: widget.sovName,
-                                            locationId: locationProfileProvider
+                                                sovName: widget.sovName,
+                                                locationId: locationProfileProvider
                                                     .locationProfile?.id ??
-                                                "",
-                                            locationName:
-                                                locationProfileProvider
-                                                        .locationProfile
-                                                        ?.finalAddress
-                                                        ?.locationName ??
                                                     "",
-                                            locationIdForRef:
+                                                locationName:
                                                 locationProfileProvider
-                                                        .locationProfile
-                                                        ?.finalAddress
-                                                        ?.locationIdForRef ??
+                                                    .locationProfile
+                                                    ?.finalAddress
+                                                    ?.locationName ??
                                                     "",
-                                            searchQuery:
+                                                locationIdForRef:
+                                                locationProfileProvider
+                                                    .locationProfile
+                                                    ?.finalAddress
+                                                    ?.locationIdForRef ??
+                                                    "",
+                                                searchQuery:
                                                 widget.searchQuery ?? "",
-                                            page: widget.page,
-                                            totalPages: widget
+                                                page: widget.page,
+                                                totalPages: widget
                                                     .locationId!.isNotEmpty
-                                                ? (locationProfileProvider
-                                                            .resetTotalPage! -
-                                                        1)
+                                                    ? (locationProfileProvider
+                                                    .resetTotalPage! -
+                                                    1)
                                                     .toString()
-                                                : widget.totalPages!,
-                                          ),
+                                                    : widget.totalPages!,
+                                              ),
                                         ),
                                       );
                                       if (value != null) {
@@ -4808,8 +5018,8 @@ class _LocationProfileState extends State<LocationProfile>
                                   }*/
                                     }),
 
-                            // Todo: implement history feature
-                            /* IconButton(
+                                // Todo: implement history feature
+                                /* IconButton(
                               icon: Icon(Icons.history),
                               onPressed: () {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -4820,384 +5030,394 @@ class _LocationProfileState extends State<LocationProfile>
                                 );
                               },
                             ),*/
-                          ],
-                        ),
-                        InkWell(
-                          onTap: () async {
-                            final navigationData = {
-                              'accountId': widget.accountId,
-                              'subAccountId': widget.subAccountId,
-                              'sovId': widget.sovId,
-                              'accountName': widget.accountName,
-                              'subAccountName': widget.subAccountName,
-                              'sovName': widget.sovName,
-                              'locationId':
+                              ],
+                            ),
+                            InkWell(
+                              onTap: () async {
+                                final navigationData = {
+                                  'accountId': widget.accountId,
+                                  'subAccountId': widget.subAccountId,
+                                  'sovId': widget.sovId,
+                                  'accountName': widget.accountName,
+                                  'subAccountName': widget.subAccountName,
+                                  'sovName': widget.sovName,
+                                  'locationId':
                                   locationProfileProvider.locationProfile?.id ??
                                       "",
-                              'searchQuery': widget.searchQuery,
-                              'page': widget.page,
-                              'totalPages': widget.totalPages,
-                            };
+                                  'searchQuery': widget.searchQuery,
+                                  'page': widget.page,
+                                  'totalPages': widget.totalPages,
+                                };
 
-                            var value = await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => AddLocationScreen(
-                                  accountId: widget.accountId,
-                                  subAccountId: widget.subAccountId,
-                                  sovId: widget.sovId,
-                                  accountName: widget.accountName,
-                                  subAccountName: widget.subAccountName,
-                                  sovName: widget.sovName,
-                                  locationId: locationProfileProvider
-                                          .locationProfile?.id ??
-                                      "",
-                                  locationName: locationProfileProvider
-                                          .locationProfile
-                                          ?.finalAddress
-                                          ?.locationName ??
-                                      "",
-                                  locationIdForRef: locationProfileProvider
-                                          .locationProfile
-                                          ?.finalAddress
-                                          ?.locationIdForRef ??
-                                      "",
-                                  searchQuery: widget.searchQuery ?? "",
-                                  page: widget.page,
-                                  totalPages: widget.locationId!.isNotEmpty
-                                      ? (locationProfileProvider
-                                                  .resetTotalPage! -
+                                var value = await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        AddLocationScreen(
+                                          accountId: widget.accountId,
+                                          subAccountId: widget.subAccountId,
+                                          sovId: widget.sovId,
+                                          accountName: widget.accountName,
+                                          subAccountName: widget.subAccountName,
+                                          sovName: widget.sovName,
+                                          locationId: locationProfileProvider
+                                              .locationProfile?.id ??
+                                              "",
+                                          locationName: locationProfileProvider
+                                              .locationProfile
+                                              ?.finalAddress
+                                              ?.locationName ??
+                                              "",
+                                          locationIdForRef: locationProfileProvider
+                                              .locationProfile
+                                              ?.finalAddress
+                                              ?.locationIdForRef ??
+                                              "",
+                                          searchQuery: widget.searchQuery ?? "",
+                                          page: widget.page,
+                                          totalPages: widget.locationId!
+                                              .isNotEmpty
+                                              ? (locationProfileProvider
+                                              .resetTotalPage! -
                                               1)
-                                          .toString()
-                                      : widget.totalPages!,
-                                ),
-                              ),
-                            );
-                            if (value == true) {
-                              _refreshData();
-                            }
-                          },
-                          child: Icon(Icons.edit),
+                                              .toString()
+                                              : widget.totalPages!,
+                                        ),
+                                  ),
+                                );
+                                if (value == true) {
+                                  _refreshData();
+                                }
+                              },
+                              child: Icon(Icons.edit),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                  ListTile(
-                    title: Text(
-                      locationProfileProvider
+                      ),
+                      ListTile(
+                        title: Text(
+                          locationProfileProvider
                               .locationProfile?.finalAddress?.address ??
-                          '',
-                      style: typography.Body1,
-                    ),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 16),
-                  ),
+                              '',
+                          style: typography.Body1,
+                        ),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                      ),
 
-                  Divider(),
-                  // Campus Id, if present editable
-                  if (locationProfileProvider
-                              .locationProfile?.finalAddress?.campusId !=
+                      Divider(),
+                      // Campus Id, if present editable
+                      if (locationProfileProvider
+                          .locationProfile?.finalAddress?.campusId !=
                           null &&
-                      locationProfileProvider
+                          locationProfileProvider
                               .locationProfile?.finalAddress?.campusId! !=
-                          '')
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                              '')
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16.0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Campus',
-                                  style: typography.H6.copyWith(height: 1.2)),
-                              SizedBox(height: 4),
-                              Text(
-                                  locationProfileProvider.locationProfile
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Campus',
+                                      style: typography.H6.copyWith(
+                                          height: 1.2)),
+                                  SizedBox(height: 4),
+                                  Text(
+                                      locationProfileProvider.locationProfile
                                           ?.finalAddress?.campusId ??
-                                      '',
-                                  style: typography.Body1),
+                                          '',
+                                      style: typography.Body1),
+                                ],
+                              ),
+                              IconButton(
+                                icon:
+                                Icon(Icons.edit, color: AppColors.primaryMain),
+                                onPressed: () =>
+                                    _editCampusId(locationProfileProvider),
+                              ),
                             ],
                           ),
-                          IconButton(
-                            icon:
-                                Icon(Icons.edit, color: AppColors.primaryMain),
-                            onPressed: () =>
-                                _editCampusId(locationProfileProvider),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Divider(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Campus List',
-                          style: typography.H6.copyWith(height: 1.2),
                         ),
-                        locationProfileProvider
-                                        .locationProfile?.finalAddress?.score !=
-                                    5 &&
+                      Divider(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Campus List',
+                              style: typography.H6.copyWith(height: 1.2),
+                            ),
+                            locationProfileProvider
+                                .locationProfile?.finalAddress?.score !=
+                                5 &&
                                 (locationProfileProvider.locationProfile
-                                        ?.finalAddress?.placeTypes
-                                        ?.any((placeType) =>
-                                            [
-                                              "premise",
-                                              "subpremise",
-                                              "rooftop",
-                                            ].contains(
-                                                placeType.toLowerCase()) !=
-                                            true) ??
+                                    ?.finalAddress?.placeTypes
+                                    ?.any((placeType) =>
+                                [
+                                  "premise",
+                                  "subpremise",
+                                  "rooftop",
+                                ].contains(
+                                    placeType.toLowerCase()) !=
+                                    true) ??
                                     false)
-                            ? SizedBox()
-                            : IconButton(
-                                icon: Icon(Icons.add_location_alt),
-                                onPressed: _handleSubDestinationTap,
-                              ),
-                      ],
-                    ),
-                  ),
-                  (locationProfileProvider.locationProfile?.subdestinations ??
-                              [])
+                                ? SizedBox()
+                                : IconButton(
+                              icon: Icon(Icons.add_location_alt),
+                              onPressed: _handleSubDestinationTap,
+                            ),
+                          ],
+                        ),
+                      ),
+                      (locationProfileProvider.locationProfile
+                          ?.subdestinations ??
+                          [])
                           .isEmpty
-                      ? Center(
+                          ? Center(
                           child: Container(
                               alignment: Alignment.center,
                               height: 400,
                               child:
-                                  Text('No Campus', style: typography.Body1)))
-                      : Container(
-                          height: 210,
-                          child: PageView.builder(
-                            controller: PageController(viewportFraction: 0.9),
-                            itemCount: (locationProfileProvider
-                                        .locationProfile?.subdestinations ??
-                                    [])
-                                .length,
-                            itemBuilder: (context, index) {
-                              var subdestination = (locationProfileProvider
-                                      .locationProfile?.subdestinations ??
-                                  [])[index];
-                              String occupancy =
-                                  (subdestination.rented ?? false) == true
-                                      ? 'Rented/Leased'
-                                      : 'Owned';
-                              return GestureDetector(
-                                onTap: () =>
-                                    _focusOnSubdestination(subdestination),
-                                child: Card(
-                                  margin: EdgeInsets.symmetric(
-                                      vertical: 8, horizontal: 16),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      ListTile(
-                                        title: Text(subdestination.name ?? ''),
-                                        subtitle:
-                                            Text(subdestination.address ?? ''),
-                                        trailing: IconButton(
-                                          icon: Icon(Icons.map),
+                              Text('No Campus', style: typography.Body1)))
+                          : Container(
+                        height: 210,
+                        child: PageView.builder(
+                          controller: PageController(viewportFraction: 0.9),
+                          itemCount: (locationProfileProvider
+                              .locationProfile?.subdestinations ??
+                              [])
+                              .length,
+                          itemBuilder: (context, index) {
+                            var subdestination = (locationProfileProvider
+                                .locationProfile?.subdestinations ??
+                                [])[index];
+                            String occupancy =
+                            (subdestination.rented ?? false) == true
+                                ? 'Rented/Leased'
+                                : 'Owned';
+                            return GestureDetector(
+                              onTap: () =>
+                                  _focusOnSubdestination(subdestination),
+                              child: Card(
+                                margin: EdgeInsets.symmetric(
+                                    vertical: 8, horizontal: 16),
+                                child: Column(
+                                  crossAxisAlignment:
+                                  CrossAxisAlignment.stretch,
+                                  children: [
+                                    ListTile(
+                                      title: Text(subdestination.name ?? ''),
+                                      subtitle:
+                                      Text(subdestination.address ?? ''),
+                                      trailing: IconButton(
+                                        icon: Icon(Icons.map),
+                                        onPressed: () {
+                                          _focusOnSubdestination(
+                                              subdestination);
+                                        },
+                                      ),
+                                    ),
+                                    Spacer(),
+                                    Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        locationProfileProvider.isLoading
+                                            ? CircularProgressIndicator()
+                                            : (subdestination.status ?? "")
+                                            .toLowerCase() ==
+                                            'added'
+                                            ? CustomButton(
+                                          type: ButtonType.elevated,
+                                          onPressed: () =>
+                                              _removeFromSOV(
+                                                  subdestination
+                                                      .id!),
+                                          child: Text(
+                                            'Remove Campus',
+                                            style: typography.Body1,
+                                            textAlign:
+                                            TextAlign.center,
+                                          ),
+                                        )
+                                            : CustomButton(
+                                          type: ButtonType.elevated,
                                           onPressed: () {
-                                            _focusOnSubdestination(
-                                                subdestination);
-                                          },
-                                        ),
-                                      ),
-                                      Spacer(),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceEvenly,
-                                        children: [
-                                          locationProfileProvider.isLoading
-                                              ? CircularProgressIndicator()
-                                              : (subdestination.status ?? "")
-                                                          .toLowerCase() ==
-                                                      'added'
-                                                  ? CustomButton(
-                                                      type: ButtonType.elevated,
-                                                      onPressed: () =>
-                                                          _removeFromSOV(
-                                                              subdestination
-                                                                  .id!),
-                                                      child: Text(
-                                                        'Remove Campus',
-                                                        style: typography.Body1,
-                                                        textAlign:
-                                                            TextAlign.center,
-                                                      ),
-                                                    )
-                                                  : CustomButton(
-                                                      type: ButtonType.elevated,
-                                                      onPressed: () {
-                                                        var provider = Provider
-                                                            .of<MyLocationListProvider>(
-                                                                context,
-                                                                listen: false);
-                                                        if (provider
-                                                                    .locationProfile
-                                                                    ?.finalAddress
-                                                                    ?.campusId ==
-                                                                null ||
-                                                            provider
-                                                                    .locationProfile
-                                                                    ?.finalAddress
-                                                                    ?.campusId ==
-                                                                '') {
-                                                          _showAddToSOVDialog(
-                                                              subdestination
-                                                                      .id ??
-                                                                  "",
-                                                              occupancy);
-                                                        } else {
-                                                          _addToSOV(
-                                                              subdestination
-                                                                      .id ??
-                                                                  "",
-                                                              occupancy:
-                                                                  occupancy,
-                                                              campusName: provider
-                                                                      .locationProfile
-                                                                      ?.finalAddress
-                                                                      ?.campusId ??
-                                                                  "");
-                                                        }
-                                                      },
-                                                      child: Text('Add to SOV',
-                                                          style:
-                                                              typography.Body1),
-                                                    ),
-                                        ],
-                                      ),
-                                      SizedBox(height: 8),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                  Divider(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Images',
-                          style: typography.H6.copyWith(height: 1.2),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.upload),
-                          onPressed: _pickImage,
-                        ),
-                      ],
-                    ),
-                  ),
-                  locationProfileProvider.isUploadingImage
-                      ? Center(child: CircularProgressIndicator())
-                      : _images.isNotEmpty ||
-                              locationProfileProvider.locationProfile
-                                      ?.screenshots?.isNotEmpty ==
-                                  true
-                          ? Column(
-                              children: [
-                                Container(
-                                  height: 200,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        Theme.of(context).colorScheme.surface,
-                                  ),
-                                  child: PageView.builder(
-                                    controller:
-                                        PageController(viewportFraction: 0.9),
-                                    itemCount: _images.length +
-                                        (locationProfileProvider.locationProfile
-                                                ?.screenshots?.length ??
-                                            0),
-                                    itemBuilder:
-                                        (BuildContext context, int itemIndex) {
-                                      if (itemIndex < _images.length) {
-                                        return GestureDetector(
-                                          onTap: () => _showImagePreview(
-                                              _images[itemIndex]),
-                                          child: Stack(
-                                            children: [
-                                              Center(
-                                                child: Image.file(
-                                                  _images[itemIndex],
-                                                  fit: BoxFit.cover,
-                                                ),
-                                              ),
-                                              Positioned(
-                                                top: 8,
-                                                right: 8,
-                                                child: IconButton(
-                                                  icon: Icon(Icons.delete,
-                                                      color: Colors.red),
-                                                  onPressed: () {
-                                                    setState(() {
-                                                      _images
-                                                          .removeAt(itemIndex);
-                                                    });
-                                                  },
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      } else {
-                                        final screenshotIndex =
-                                            itemIndex - _images.length;
-                                        final screenshot =
-                                            locationProfileProvider
+                                            var provider = Provider
+                                                .of<MyLocationListProvider>(
+                                                context,
+                                                listen: false);
+                                            if (provider
                                                 .locationProfile
-                                                ?.screenshots?[screenshotIndex];
-                                        return GestureDetector(
-                                          onTap: () => _showImagePreviewFromUrl(
-                                              screenshot?.imageUrl ?? ''),
-                                          child: CachedNetworkImage(
-                                            imageUrl:
-                                                screenshot?.imageUrl ?? '',
-                                            fit: BoxFit.cover,
-                                            width: 150,
-                                            placeholder: (context, url) => Center(
-                                                child:
-                                                    CircularProgressIndicator()),
-                                            errorWidget:
-                                                (context, url, error) =>
-                                                    Icon(Icons.error),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  ),
+                                                ?.finalAddress
+                                                ?.campusId ==
+                                                null ||
+                                                provider
+                                                    .locationProfile
+                                                    ?.finalAddress
+                                                    ?.campusId ==
+                                                    '') {
+                                              _showAddToSOVDialog(
+                                                  subdestination
+                                                      .id ??
+                                                      "",
+                                                  occupancy);
+                                            } else {
+                                              _addToSOV(
+                                                  subdestination
+                                                      .id ??
+                                                      "",
+                                                  occupancy:
+                                                  occupancy,
+                                                  campusName: provider
+                                                      .locationProfile
+                                                      ?.finalAddress
+                                                      ?.campusId ??
+                                                      "");
+                                            }
+                                          },
+                                          child: Text('Add to SOV',
+                                              style:
+                                              typography.Body1),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(height: 8),
+                                  ],
                                 ),
-                                SizedBox(height: 14),
-                              ],
-                            )
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      Divider(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Images',
+                              style: typography.H6.copyWith(height: 1.2),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.upload),
+                              onPressed: _pickImage,
+                            ),
+                          ],
+                        ),
+                      ),
+                      locationProfileProvider.isUploadingImage
+                          ? Center(child: CircularProgressIndicator())
+                          : _images.isNotEmpty ||
+                          locationProfileProvider.locationProfile
+                              ?.screenshots?.isNotEmpty ==
+                              true
+                          ? Column(
+                        children: [
+                          Container(
+                            height: 200,
+                            decoration: BoxDecoration(
+                              color:
+                              Theme
+                                  .of(context)
+                                  .colorScheme
+                                  .surface,
+                            ),
+                            child: PageView.builder(
+                              controller:
+                              PageController(viewportFraction: 0.9),
+                              itemCount: _images.length +
+                                  (locationProfileProvider.locationProfile
+                                      ?.screenshots?.length ??
+                                      0),
+                              itemBuilder:
+                                  (BuildContext context, int itemIndex) {
+                                if (itemIndex < _images.length) {
+                                  return GestureDetector(
+                                    onTap: () =>
+                                        _showImagePreview(
+                                            _images[itemIndex]),
+                                    child: Stack(
+                                      children: [
+                                        Center(
+                                          child: Image.file(
+                                            _images[itemIndex],
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: 8,
+                                          right: 8,
+                                          child: IconButton(
+                                            icon: Icon(Icons.delete,
+                                                color: Colors.red),
+                                            onPressed: () {
+                                              setState(() {
+                                                _images
+                                                    .removeAt(itemIndex);
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                } else {
+                                  final screenshotIndex =
+                                      itemIndex - _images.length;
+                                  final screenshot =
+                                  locationProfileProvider
+                                      .locationProfile
+                                      ?.screenshots?[screenshotIndex];
+                                  return GestureDetector(
+                                    onTap: () =>
+                                        _showImagePreviewFromUrl(
+                                            screenshot?.imageUrl ?? ''),
+                                    child: CachedNetworkImage(
+                                      imageUrl:
+                                      screenshot?.imageUrl ?? '',
+                                      fit: BoxFit.cover,
+                                      width: 150,
+                                      placeholder: (context, url) =>
+                                          Center(
+                                              child:
+                                              CircularProgressIndicator()),
+                                      errorWidget:
+                                          (context, url, error) =>
+                                          Icon(Icons.error),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                          SizedBox(height: 14),
+                        ],
+                      )
                           : Center(
-                              child:
-                                  Text('No Images', style: typography.Body1)),
-                  SizedBox(height: 16),
-                  Container(
-                    margin: EdgeInsets.symmetric(horizontal: 16),
-                    child: CustomButton(
-                      type: ButtonType.elevated,
-                      onPressed: _pickImage,
-                      child: Text('Upload relevant image(s)',
-                          style: typography.Body1),
-                    ),
+                          child:
+                          Text('No Images', style: typography.Body1)),
+                      SizedBox(height: 16),
+                      Container(
+                        margin: EdgeInsets.symmetric(horizontal: 16),
+                        child: CustomButton(
+                          type: ButtonType.elevated,
+                          onPressed: _pickImage,
+                          child: Text('Upload relevant image(s)',
+                              style: typography.Body1),
+                        ),
+                      ),
+                      SizedBox(height: 18),
+                    ],
                   ),
-                  SizedBox(height: 18),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
-      );
-    });
+          );
+        });
   }
 
   void _updateMarkers(Set<Marker> markers) {
@@ -5211,33 +5431,137 @@ class _LocationProfileState extends State<LocationProfile>
   Widget _geocodingScore() {
     return Consumer<MyLocationListProvider>(
         builder: (context, locationProfileProvider, child) {
-      final screenWidth = MediaQuery.of(context).size.width;
-      final screenHeight = MediaQuery.of(context).size.height;
-      final dynamicTop = screenHeight * 0.17;
-      final dynamicLeft = screenWidth * 0.37;
-      double latitude =
-          locationProfileProvider.locationProfile?.location.latitude ?? 0.0;
+          final screenWidth = MediaQuery
+              .of(context)
+              .size
+              .width;
+          final screenHeight = MediaQuery
+              .of(context)
+              .size
+              .height;
+          final dynamicTop = screenHeight * 0.17;
+          final dynamicLeft = screenWidth * 0.37;
+          double latitude =
+              locationProfileProvider.locationProfile?.location.latitude ?? 0.0;
 
-      double longitude =
-          locationProfileProvider.locationProfile?.location.longitude ?? 0.0;
+          double longitude =
+              locationProfileProvider.locationProfile?.location.longitude ??
+                  0.0;
 
-      List<Subdestination> filteredSubdestinations =
+          List<Subdestination> filteredSubdestinations =
           (locationProfileProvider.locationProfile?.subdestinations ?? [])
               .where((sub) {
-        final status = (sub.status ?? '').toLowerCase();
-        return isSwitched ? status == 'added' : status != 'added';
-      }).toList();
+            final status = (sub.status ?? '').toLowerCase();
+            return isSwitched ? status == 'added' : status != 'added';
+          }).toList();
 
-      return locationProfileProvider.isLoading
-          ? Center(child: CircularProgressIndicator())
-          : Stack(
-              children: [
-                Container(
-                  height: MediaQuery.of(context).size.height / 2,
-                  margin: EdgeInsets.all(16),
+          return locationProfileProvider.isLoading
+              ? Center(child: CircularProgressIndicator())
+              : Stack(
+            children: [
+              Container(
+                height: MediaQuery
+                    .of(context)
+                    .size
+                    .height / 2,
+                margin: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Screenshot(
+                    controller: _geocodingScreenshotController,
+                    child: RepaintBoundary(
+                        key: _mapKey,
+                        child: Stack(
+                          children: [
+                            GoogleMap(
+                              key: ValueKey(
+                                  '${latitude}_${longitude}_${_currentMapType
+                                      .name}'),
+                              mapType: _currentMapType,
+                              mapToolbarEnabled: true,
+                              markers: Set<Marker>.of(markers.values),
+                              zoomControlsEnabled: false,
+                              initialCameraPosition: CameraPosition(
+                                target: LatLng(latitude, longitude),
+                                zoom: 18,
+                              ),
+                              onMapCreated: (GoogleMapController controller) {
+                                _mapController = controller;
+                              },
+                              onCameraIdle: () {
+                                _mapIsReady = true;
+                              },
+                              onCameraMove: (CameraPosition position) {
+                                _currentCenter = position.target;
+                                if (showViewMore) {
+                                  setState(() {
+                                    showViewMore =
+                                    _mapIsReady == true ? false : true;
+                                  });
+                                }
+                              },
+                              gestureRecognizers: <Factory<
+                                  OneSequenceGestureRecognizer>>{
+                                Factory<OneSequenceGestureRecognizer>(
+                                        () => EagerGestureRecognizer()),
+                              },
+                              onTap: _isAddingMarker ? _handleMapTap : null,
+                            ),
+
+                            // ✅ Show this only when `showViewMore == true`
+                            if (showViewMore)
+                              Positioned(
+                                top: dynamicTop,
+                                left: dynamicLeft,
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.8),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    "Click here",
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 14),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )),
+                  ),
+                ),
+              ),
+
+              Positioned(
+                bottom: MediaQuery
+                    .of(context)
+                    .size
+                    .height / 5.8,
+                left: 16,
+                child: Container(
+                  margin: EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
+                    color: Theme
+                        .of(context)
+                        .colorScheme
+                        .brightness ==
+                        Brightness.light
+                        ? AppColors.paperElevation2Light
+                        : AppColors.paperElevation2,
+                    borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.1),
@@ -5246,297 +5570,254 @@ class _LocationProfileState extends State<LocationProfile>
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Screenshot(
-                      controller: _geocodingScreenshotController,
-                      child: RepaintBoundary(
-                          key: _mapKey,
-                          child: Stack(
-                            children: [
-                              GoogleMap(
-                                key: ValueKey(
-                                    '${latitude}_${longitude}_${_currentMapType.name}'),
-                                mapType: _currentMapType,
-                                mapToolbarEnabled: true,
-                                markers: Set<Marker>.of(markers.values),
-                                zoomControlsEnabled: false,
-                                initialCameraPosition: CameraPosition(
-                                  target: LatLng(latitude, longitude),
-                                  zoom: 18,
-                                ),
-                                onMapCreated: (GoogleMapController controller) {
-                                  _mapController = controller;
-                                },
-                                onCameraIdle: () {
-                                  _mapIsReady = true;
-                                },
-                                onCameraMove: (CameraPosition position) {
-                                  _currentCenter = position.target;
-                                  if (showViewMore) {
-                                    setState(() {
-                                      showViewMore =
-                                          _mapIsReady == true ? false : true;
-                                    });
-                                  }
-                                },
-                                gestureRecognizers: <Factory<
-                                    OneSequenceGestureRecognizer>>{
-                                  Factory<OneSequenceGestureRecognizer>(
-                                      () => EagerGestureRecognizer()),
-                                },
-                                onTap: _isAddingMarker ? _handleMapTap : null,
-                              ),
+                  child: Row(
+                    children: [
+                      FloatingActionButton.small(
+                        elevation: 0,
+                        backgroundColor:
+                        Theme
+                            .of(context)
+                            .colorScheme
+                            .brightness ==
+                            Brightness.light
+                            ? AppColors.paperElevation2Light
+                            : AppColors.paperElevation2,
+                        onPressed: () {
+                          setState(() {
+                            _currentMapType =
+                            _currentMapType == MapType.normal
+                                ? MapType.satellite
+                                : MapType.normal;
+                          });
+                        },
+                        child: Icon(Icons.layers,
+                            color: Theme
+                                .of(context)
+                                .colorScheme
+                                .onSurface),
+                        tooltip: 'Change Map Type',
+                      ),
+                      SizedBox(width: 8),
+                      FloatingActionButton.small(
+                        elevation: 0,
+                        backgroundColor:
+                        Theme
+                            .of(context)
+                            .colorScheme
+                            .brightness ==
+                            Brightness.light
+                            ? AppColors.paperElevation2Light
+                            : AppColors.paperElevation2,
+                        onPressed: () {
+                          double targetLat = latitude;
+                          double targetLng = longitude;
 
-                              // ✅ Show this only when `showViewMore == true`
-                              if (showViewMore)
-                                Positioned(
-                                  top: dynamicTop,
-                                  left: dynamicLeft,
-                                  child: Container(
-                                    alignment: Alignment.center,
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withOpacity(0.8),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      "Click here",
-                                      style: TextStyle(
-                                          color: Colors.white, fontSize: 14),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          )),
-                    ),
+                          if (_currentCenter.latitude != 20.5937 ||
+                              _currentCenter.longitude != 78.9629) {
+                            targetLat = _currentCenter.latitude;
+                            targetLng = _currentCenter.longitude;
+                          }
+
+                          _showStreetViewDialog(context, targetLat, targetLng);
+                        },
+                        child: Icon(Icons.streetview,
+                            color: Theme
+                                .of(context)
+                                .colorScheme
+                                .onSurface),
+                        tooltip: 'Street View',
+                      ),
+                      SizedBox(width: 8),
+                    ],
                   ),
                 ),
+              ),
 
-                Positioned(
-                  bottom: MediaQuery.of(context).size.height / 5.8,
-                  left: 16,
-                  child: Container(
-                    margin: EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.brightness ==
-                              Brightness.light
-                          ? AppColors.paperElevation2Light
-                          : AppColors.paperElevation2,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
-                          blurRadius: 10,
-                          offset: Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        FloatingActionButton.small(
-                          elevation: 0,
-                          backgroundColor:
-                              Theme.of(context).colorScheme.brightness ==
-                                      Brightness.light
-                                  ? AppColors.paperElevation2Light
-                                  : AppColors.paperElevation2,
-                          onPressed: () {
-                            setState(() {
-                              _currentMapType =
-                                  _currentMapType == MapType.normal
-                                      ? MapType.satellite
-                                      : MapType.normal;
-                            });
-                          },
-                          child: Icon(Icons.layers,
-                              color: Theme.of(context).colorScheme.onSurface),
-                          tooltip: 'Change Map Type',
-                        ),
-                        SizedBox(width: 8),
-                        FloatingActionButton.small(
-                          elevation: 0,
-                          backgroundColor:
-                              Theme.of(context).colorScheme.brightness ==
-                                      Brightness.light
-                                  ? AppColors.paperElevation2Light
-                                  : AppColors.paperElevation2,
-                          onPressed: () {
-                            double targetLat = latitude;
-                            double targetLng = longitude;
-                            
-                            if (_currentCenter.latitude != 20.5937 || _currentCenter.longitude != 78.9629) {
-                                targetLat = _currentCenter.latitude;
-                                targetLng = _currentCenter.longitude;
+              // Screenshot & Add Location Button
+              Positioned(
+                top: 16,
+                right: 16,
+                child: Container(
+                  margin: EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme
+                        .of(context)
+                        .colorScheme
+                        .brightness ==
+                        Brightness.light
+                        ? AppColors.paperElevation2Light
+                        : AppColors.paperElevation2,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      FloatingActionButton.small(
+                        elevation: 0,
+                        onPressed: () async {
+                          if (_isLoading) return;
+
+                          try {
+                            if (mounted) {
+                              setState(() => _isLoading = true);
                             }
-                            
-                            _showStreetViewDialog(context, targetLat, targetLng);
-                          },
-                          child: Icon(Icons.streetview,
-                              color: Theme.of(context).colorScheme.onSurface),
-                          tooltip: 'Street View',
-                        ),
-                        SizedBox(width: 8),
-                      ],
-                    ),
-                  ),
-                ),
 
-                // Screenshot & Add Location Button
-                Positioned(
-                  top: 16,
-                  right: 16,
-                  child: Container(
-                    margin: EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.brightness ==
-                              Brightness.light
-                          ? AppColors.paperElevation2Light
-                          : AppColors.paperElevation2,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
-                          blurRadius: 10,
-                          offset: Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        FloatingActionButton.small(
-                          elevation: 0,
-                          onPressed: () async {
-                            if (_isLoading) return;
-
-                            try {
-                              if (mounted) {
-                                setState(() => _isLoading = true);
-                              }
-
-                              await _captureAndUploadMapScreenshot();
-                            } finally {
-                              if (mounted) {
-                                setState(() => _isLoading = false);
-                              }
+                            await _captureAndUploadMapScreenshot();
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isLoading = false);
                             }
-                          },
-                          backgroundColor:
-                              Theme.of(context).colorScheme.brightness ==
-                                      Brightness.light
-                                  ? AppColors.paperElevation2Light
-                                  : AppColors.paperElevation2,
-                          child: _isLoading
-                              ? SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                    strokeWidth: 2.0,
-                                  ),
-                                )
-                              : Icon(Icons.camera_alt,
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface),
-                          tooltip: 'Capture and Upload Screenshot',
-                        ),
-                        SizedBox(width: 8),
-                        if (locationProfileProvider
-                                    .locationProfile?.finalAddress?.placeTypes
-                                    ?.contains('premise') ==
-                                true ||
-                            locationProfileProvider
-                                    .locationProfile?.finalAddress?.placeTypes
-                                    ?.contains('subpremise') ==
-                                true)
-                          if (filteredSubdestinations.length > 0)
-                            FloatingActionButton.small(
-                              elevation: 0,
-                              backgroundColor:
-                                  Theme.of(context).colorScheme.brightness ==
-                                          Brightness.light
-                                      ? AppColors.paperElevation2Light
-                                      : AppColors.paperElevation2,
-                              onPressed: null,
-                              child: Icon(Icons.add_location_alt,
-                                  color: Colors.grey),
-                              tooltip: 'Add Campus',
-                            )
-                          else
-                            hasAnyPlan
-                                ? FloatingActionButton.small(
-                                    elevation: 0,
-                                    backgroundColor: Theme.of(context)
-                                                .colorScheme
-                                                .brightness ==
-                                            Brightness.light
-                                        ? AppColors.paperElevation2Light
-                                        : AppColors.paperElevation2,
-                                    onPressed: _handleSubDestinationTap,
-                                    child: Icon(Icons.add_location_alt,
-                                        color: Colors.white),
-                                    tooltip: 'Add Campus',
-                                  ):Container()
-                      ],
-                    ),
+                          }
+                        },
+                        backgroundColor:
+                        Theme
+                            .of(context)
+                            .colorScheme
+                            .brightness ==
+                            Brightness.light
+                            ? AppColors.paperElevation2Light
+                            : AppColors.paperElevation2,
+                        child: _isLoading
+                            ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color:
+                            Theme
+                                .of(context)
+                                .colorScheme
+                                .onSurface,
+                            strokeWidth: 2.0,
+                          ),
+                        )
+                            : Icon(Icons.camera_alt,
+                            color:
+                            Theme
+                                .of(context)
+                                .colorScheme
+                                .onSurface),
+                        tooltip: 'Capture and Upload Screenshot',
+                      ),
+                      SizedBox(width: 8),
+                      if (locationProfileProvider
+                          .locationProfile?.finalAddress?.placeTypes
+                          ?.contains('premise') ==
+                          true ||
+                          locationProfileProvider
+                              .locationProfile?.finalAddress?.placeTypes
+                              ?.contains('subpremise') ==
+                              true)
+                        if (filteredSubdestinations.length > 0)
+                          FloatingActionButton.small(
+                            elevation: 0,
+                            backgroundColor:
+                            Theme
+                                .of(context)
+                                .colorScheme
+                                .brightness ==
+                                Brightness.light
+                                ? AppColors.paperElevation2Light
+                                : AppColors.paperElevation2,
+                            onPressed: null,
+                            child: Icon(Icons.add_location_alt,
+                                color: Colors.grey),
+                            tooltip: 'Add Campus',
+                          )
+                        else
+                          hasAnyPlan
+                              ? FloatingActionButton.small(
+                            elevation: 0,
+                            backgroundColor: Theme
+                                .of(context)
+                                .colorScheme
+                                .brightness ==
+                                Brightness.light
+                                ? AppColors.paperElevation2Light
+                                : AppColors.paperElevation2,
+                            onPressed: _handleSubDestinationTap,
+                            child: Icon(Icons.add_location_alt,
+                                color: Colors.white),
+                            tooltip: 'Add Campus',
+                          ) : Container()
+                    ],
                   ),
                 ),
-                
-                // Zoom Controls
-                Positioned(
-                  bottom: MediaQuery.of(context).size.height / 5.8,
-                  right: 16,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.brightness == Brightness.light
-                          ? AppColors.paperElevation2Light
-                          : AppColors.paperElevation2,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
-                          blurRadius: 10,
-                          offset: Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FloatingActionButton.small(
-                          heroTag: null,
-                          elevation: 0,
-                          backgroundColor: Colors.transparent,
-                          onPressed: () {
-                            _mapController?.animateCamera(CameraUpdate.zoomIn());
-                          },
-                          child: Icon(Icons.add, color: Theme.of(context).colorScheme.onSurface),
-                          tooltip: 'Zoom In',
-                        ),
-                        Container(
-                          height: 1,
-                          width: 30,
-                          color: Theme.of(context).dividerColor.withOpacity(0.2),
-                        ),
-                        FloatingActionButton.small(
-                          heroTag: null,
-                          elevation: 0,
-                          backgroundColor: Colors.transparent,
-                          onPressed: () {
-                            _mapController?.animateCamera(CameraUpdate.zoomOut());
-                          },
-                          child: Icon(Icons.remove, color: Theme.of(context).colorScheme.onSurface),
-                          tooltip: 'Zoom Out',
-                        ),
-                      ],
-                    ),
+              ),
+
+              // Zoom Controls
+              Positioned(
+                bottom: MediaQuery
+                    .of(context)
+                    .size
+                    .height / 5.8,
+                right: 16,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Theme
+                        .of(context)
+                        .colorScheme
+                        .brightness == Brightness.light
+                        ? AppColors.paperElevation2Light
+                        : AppColors.paperElevation2,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FloatingActionButton.small(
+                        heroTag: null,
+                        elevation: 0,
+                        backgroundColor: Colors.transparent,
+                        onPressed: () {
+                          _mapController?.animateCamera(CameraUpdate.zoomIn());
+                        },
+                        child: Icon(Icons.add, color: Theme
+                            .of(context)
+                            .colorScheme
+                            .onSurface),
+                        tooltip: 'Zoom In',
+                      ),
+                      Container(
+                        height: 1,
+                        width: 30,
+                        color: Theme
+                            .of(context)
+                            .dividerColor
+                            .withOpacity(0.2),
+                      ),
+                      FloatingActionButton.small(
+                        heroTag: null,
+                        elevation: 0,
+                        backgroundColor: Colors.transparent,
+                        onPressed: () {
+                          _mapController?.animateCamera(CameraUpdate.zoomOut());
+                        },
+                        child: Icon(Icons.remove, color: Theme
+                            .of(context)
+                            .colorScheme
+                            .onSurface),
+                        tooltip: 'Zoom Out',
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            );
-    });
+              ),
+            ],
+          );
+        });
   }
 
   Future<void> _captureAndUploadMapScreenshot() async {
@@ -5580,7 +5861,9 @@ class _LocationProfileState extends State<LocationProfile>
       // Save to temporary file
       final Directory tempDir = await getTemporaryDirectory();
       final String filePath =
-          '${tempDir.path}/map_screenshot_${DateTime.now().millisecondsSinceEpoch}.png';
+          '${tempDir.path}/map_screenshot_${DateTime
+          .now()
+          .millisecondsSinceEpoch}.png';
       final File file = File(filePath);
       await file.writeAsBytes(imageBytes);
 
@@ -5593,7 +5876,7 @@ class _LocationProfileState extends State<LocationProfile>
 
       // Upload the image
       final provider =
-          Provider.of<MyLocationListProvider>(context, listen: false);
+      Provider.of<MyLocationListProvider>(context, listen: false);
       await provider.uploadImage(
         context,
         filePath,
@@ -5631,7 +5914,7 @@ class _LocationProfileState extends State<LocationProfile>
         selectedHazardId = hazardId;
         final hazard = mainHazards.firstWhere((h) => h.id == hazardId);
         selectedVendor =
-            hazard.vendors.isNotEmpty ? hazard.vendors.first.name : null;
+        hazard.vendors.isNotEmpty ? hazard.vendors.first.name : null;
       }
     });
   }
@@ -5718,8 +6001,8 @@ class _LocationProfileState extends State<LocationProfile>
       });
 
       var subdestination =
-          provider.locationProfile?.subdestinations?.firstWhereOrNull(
-        (element) => element.id == markerId.value,
+      provider.locationProfile?.subdestinations?.firstWhereOrNull(
+            (element) => element.id == markerId.value,
       );
 
       if (subdestination != null) {
@@ -5755,7 +6038,7 @@ class _LocationProfileState extends State<LocationProfile>
                       SizedBox(width: 16),
                       Expanded(
                           child:
-                              Text("Hazard is being processed. Please wait.")),
+                          Text("Hazard is being processed. Please wait.")),
                     ],
                   ),
                   actions: [
@@ -5832,10 +6115,10 @@ class _LocationProfileState extends State<LocationProfile>
                               context,
                               listen: false);
                           if (provider.locationProfile?.finalAddress
-                                      ?.campusId ==
-                                  null ||
+                              ?.campusId ==
+                              null ||
                               provider.locationProfile?.finalAddress
-                                      ?.campusId ==
+                                  ?.campusId ==
                                   '') {
                             _showAddToSOVDialog(
                                 subdestination.id ?? "", occupancy);
@@ -5843,7 +6126,7 @@ class _LocationProfileState extends State<LocationProfile>
                             _addToSOV(subdestination.id ?? "",
                                 occupancy: occupancy,
                                 campusName: provider.locationProfile
-                                        ?.finalAddress?.campusId ??
+                                    ?.finalAddress?.campusId ??
                                     "");
                           }
                         },
@@ -5887,7 +6170,7 @@ class _LocationProfileState extends State<LocationProfile>
         .endRecording()
         .toImage((radius * 2).toInt(), (radius * 2).toInt());
     final ByteData? byteData =
-        await img.toByteData(format: ImageByteFormat.png);
+    await img.toByteData(format: ImageByteFormat.png);
     return byteData!.buffer.asUint8List();
   }
 
@@ -5898,7 +6181,7 @@ class _LocationProfileState extends State<LocationProfile>
         return AlertDialog(
           title: const Text('Add Marker'),
           content:
-              const Text('Do you want to tag this building as your location?'),
+          const Text('Do you want to tag this building as your location?'),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -5949,13 +6232,16 @@ class _LocationProfileState extends State<LocationProfile>
 
   void _handleSubDestinationTap() {
     var userProfileProvider =
-        Provider.of<UserProfileProvider>(context, listen: false);
+    Provider.of<UserProfileProvider>(context, listen: false);
     final trialStatus = userProfileProvider.trialInfo['status'] ?? '';
     final trialSubdestinations =
         userProfileProvider.trialInfo['subDestinations'] ?? 0;
     if (trialStatus != '' && trialSubdestinations < 1) {
       showDialog(
-        barrierColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+        barrierColor: Theme
+            .of(context)
+            .colorScheme
+            .surfaceContainerLowest,
         context: context,
         builder: (BuildContext context) {
           return Column(
@@ -5982,12 +6268,12 @@ class _LocationProfileState extends State<LocationProfile>
                   TextSpan(
                     text: '“creating campus”',
                     style: CustomTypography(context).Body1.copyWith(
-                          color: AppColors.warning,
-                        ),
+                      color: AppColors.warning,
+                    ),
                   ),
                   TextSpan(
                     text:
-                        '.  Consider upgrading your account to unlock more possibilities!',
+                    '.  Consider upgrading your account to unlock more possibilities!',
                     style: CustomTypography(context).Body1,
                   ),
                 ],
@@ -6001,7 +6287,7 @@ class _LocationProfileState extends State<LocationProfile>
 
     var typography = CustomTypography(context);
     var locationProfileProvider =
-        Provider.of<MyLocationListProvider>(context, listen: false);
+    Provider.of<MyLocationListProvider>(context, listen: false);
 
     showDialog(
       context: context,
@@ -6025,16 +6311,16 @@ class _LocationProfileState extends State<LocationProfile>
                   widget.subAccountId,
                   widget.sovId,
                   locationProfileProvider
-                          .locationProfile?.finalAddress?.locationId ??
+                      .locationProfile?.finalAddress?.locationId ??
                       '',
                   locationProfileProvider
-                          .locationProfile?.finalAddress?.latitude ??
+                      .locationProfile?.finalAddress?.latitude ??
                       0,
                   locationProfileProvider
-                          .locationProfile?.finalAddress?.longitude ??
+                      .locationProfile?.finalAddress?.longitude ??
                       0,
                   locationProfileProvider
-                          .locationProfile?.finalAddress?.placeId ??
+                      .locationProfile?.finalAddress?.placeId ??
                       '',
                 );
 
@@ -6048,7 +6334,7 @@ class _LocationProfileState extends State<LocationProfile>
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                       content:
-                          Text('Failed to create campus: ${error.toString()}')),
+                      Text('Failed to create campus: ${error.toString()}')),
                 );
               } finally {
                 if (mounted) {
@@ -6087,35 +6373,38 @@ class _LocationProfileState extends State<LocationProfile>
                         : () => Navigator.of(dialogContext).pop(),
                     child: isLoading
                         ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                            ),
-                          )
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                      ),
+                    )
                         : Text(
-                            LanguageService.getTranslated(context, "cancel"),
-                            style: typography.Body1.copyWith(
-                              color: isLoading ? Colors.grey : null,
-                            ),
-                          ),
+                      LanguageService.getTranslated(context, "cancel"),
+                      style: typography.Body1.copyWith(
+                        color: isLoading ? Colors.grey : null,
+                      ),
+                    ),
                   ),
                   TextButton(
                     onPressed: addCampusLoading1 ? null : handleCreate,
                     child: addCampusLoading1
                         ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                            ),
-                          )
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                      ),
+                    )
                         : Text(
-                            LanguageService.getTranslated(context, "add"),
-                            style: typography.Body1.copyWith(
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
+                      LanguageService.getTranslated(context, "add"),
+                      style: typography.Body1.copyWith(
+                        color: Theme
+                            .of(context)
+                            .colorScheme
+                            .primary,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -6136,55 +6425,59 @@ class _LocationProfileState extends State<LocationProfile>
       builder: (BuildContext context) {
         return Consumer<MyLocationListProvider>(
             builder: (context, locationProfileProvider, child) {
-          return AlertDialog(
-            title: Text(LanguageService.getTranslated(context, "edit_name"),
-                style: typography.H6),
-            content: Container(
-              margin: EdgeInsets.only(top: 16),
-              child: TextField(
-                controller: _nameController,
-                decoration: InputDecoration(
-                  hintText: 'Enter the new name',
-                  border: OutlineInputBorder(
-                    borderSide: BorderSide(
-                        color: Theme.of(context).colorScheme.primary),
+              return AlertDialog(
+                title: Text(LanguageService.getTranslated(context, "edit_name"),
+                    style: typography.H6),
+                content: Container(
+                  margin: EdgeInsets.only(top: 16),
+                  child: TextField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      hintText: 'Enter the new name',
+                      border: OutlineInputBorder(
+                        borderSide: BorderSide(
+                            color: Theme
+                                .of(context)
+                                .colorScheme
+                                .primary),
+                      ),
+                    ),
+                    style: typography.Body1,
                   ),
                 ),
-                style: typography.Body1,
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(LanguageService.getTranslated(context, "cancel"),
-                    style: typography.Body1),
-              ),
-              TextButton(
-                onPressed: () {
-                  locationProfileProvider
-                      .updateLocationName(
-                    context,
-                    widget.accountId,
-                    widget.subAccountId,
-                    widget.sovId,
-                    locationProfileProvider
-                            .locationProfile?.finalAddress?.locationId ??
-                        '',
-                    _nameController.text,
-                  )
-                      .then((value) {
-                    _getData();
-                  });
-                  Navigator.of(context).pop();
-                },
-                child: locationProfileProvider.isLoading
-                    ? const CircularProgressIndicator()
-                    : Text(LanguageService.getTranslated(context, "save"),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(
+                        LanguageService.getTranslated(context, "cancel"),
                         style: typography.Body1),
-              ),
-            ],
-          );
-        });
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      locationProfileProvider
+                          .updateLocationName(
+                        context,
+                        widget.accountId,
+                        widget.subAccountId,
+                        widget.sovId,
+                        locationProfileProvider
+                            .locationProfile?.finalAddress?.locationId ??
+                            '',
+                        _nameController.text,
+                      )
+                          .then((value) {
+                        _getData();
+                      });
+                      Navigator.of(context).pop();
+                    },
+                    child: locationProfileProvider.isLoading
+                        ? const CircularProgressIndicator()
+                        : Text(LanguageService.getTranslated(context, "save"),
+                        style: typography.Body1),
+                  ),
+                ],
+              );
+            });
       },
     );
   }
@@ -6199,49 +6492,52 @@ class _LocationProfileState extends State<LocationProfile>
       builder: (BuildContext context) {
         return Consumer<MyLocationListProvider>(
             builder: (context, locationProfileProvider, child) {
-          return AlertDialog(
-            title: Text('Edit Campus ID', style: typography.H6),
-            content: Container(
-              margin: EdgeInsets.only(top: 16),
-              child: TextField(
-                controller: _campusIdController,
-                decoration: InputDecoration(
-                  hintText: 'Enter the new campus ID',
-                  border: OutlineInputBorder(
-                    borderSide: BorderSide(
-                        color: Theme.of(context).colorScheme.primary),
+              return AlertDialog(
+                title: Text('Edit Campus ID', style: typography.H6),
+                content: Container(
+                  margin: EdgeInsets.only(top: 16),
+                  child: TextField(
+                    controller: _campusIdController,
+                    decoration: InputDecoration(
+                      hintText: 'Enter the new campus ID',
+                      border: OutlineInputBorder(
+                        borderSide: BorderSide(
+                            color: Theme
+                                .of(context)
+                                .colorScheme
+                                .primary),
+                      ),
+                    ),
+                    style: typography.Body1,
                   ),
                 ),
-                style: typography.Body1,
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text('Cancel', style: typography.Body1),
-              ),
-              TextButton(
-                onPressed: () {
-                  locationProfileProvider
-                      .updateCampusId(
-                    context,
-                    locationProfileProvider
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text('Cancel', style: typography.Body1),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      locationProfileProvider
+                          .updateCampusId(
+                        context,
+                        locationProfileProvider
                             .locationProfile?.finalAddress?.campusKey ??
-                        '',
-                    _campusIdController.text,
-                  )
-                      .then((value) {
-                    _getData();
-                  });
-                  Navigator.of(context).pop();
-                },
-                child: locationProfileProvider.isLoading
-                    ? const CircularProgressIndicator()
-                    : Text('Save', style: typography.Body1),
-              ),
-            ],
-          );
-        });
+                            '',
+                        _campusIdController.text,
+                      )
+                          .then((value) {
+                        _getData();
+                      });
+                      Navigator.of(context).pop();
+                    },
+                    child: locationProfileProvider.isLoading
+                        ? const CircularProgressIndicator()
+                        : Text('Save', style: typography.Body1),
+                  ),
+                ],
+              );
+            });
       },
     );
   }
@@ -6309,7 +6605,7 @@ class _LocationProfileState extends State<LocationProfile>
     );
 
     final updatedSub = provider.locationProfile?.subdestinations?.firstWhere(
-      (sub) => sub.id == subdestinationId,
+          (sub) => sub.id == subdestinationId,
     );
 
     if (updatedSub != null) {
@@ -6330,8 +6626,8 @@ class _LocationProfileState extends State<LocationProfile>
     );
   }
 
-  Future<void> addMarkerFromPlaceId(
-      Suggestion suggestion, BuildContext context) async {
+  Future<void> addMarkerFromPlaceId(Suggestion suggestion,
+      BuildContext context) async {
     // Add the marker
     try {
       final placeId = suggestion.placeId;
@@ -6379,15 +6675,15 @@ class _LocationProfileState extends State<LocationProfile>
           ),
         );
         var provider =
-            Provider.of<LocationProfileProvider>(context, listen: false);
+        Provider.of<LocationProfileProvider>(context, listen: false);
 
         // Reset other markers to their original color
         markers.forEach((id, m) {
           if (id != markerId) {
             var otherIsAdded = provider.subdestinations
-                    .firstWhere((sub) => sub.id == id.value)
-                    .status
-                    ?.toLowerCase() ==
+                .firstWhere((sub) => sub.id == id.value)
+                .status
+                ?.toLowerCase() ==
                 "added";
             markers[id] = m.copyWith(
               iconParam: BitmapDescriptor.defaultMarkerWithHue(otherIsAdded
@@ -6400,7 +6696,7 @@ class _LocationProfileState extends State<LocationProfile>
         // Set the focused marker color
         markers[markerId] = marker.copyWith(
           iconParam:
-              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
+          BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
         );
       });
     }
@@ -6454,7 +6750,9 @@ class _ChatbotContentState extends State<_ChatbotContent> {
   List<Map<String, dynamic>> messages = [];
 
   bool get _showSuggestions =>
-      messages.where((m) => m["isBot"] == false).isEmpty;
+      messages
+          .where((m) => m["isBot"] == false)
+          .isEmpty;
 
   @override
   void initState() {
@@ -6465,7 +6763,9 @@ class _ChatbotContentState extends State<_ChatbotContent> {
       "text": "Hi, I'm RiskBuddy your personalized Assistant.",
     });
     _controller.addListener(() {
-      final hasText = _controller.text.trim().isNotEmpty;
+      final hasText = _controller.text
+          .trim()
+          .isNotEmpty;
       if (hasText != _hasText) setState(() => _hasText = hasText);
     });
   }
@@ -6482,15 +6782,17 @@ class _ChatbotContentState extends State<_ChatbotContent> {
     final hour = now.hour > 12
         ? now.hour - 12
         : now.hour == 0
-            ? 12
-            : now.hour;
+        ? 12
+        : now.hour;
     final minute = now.minute.toString().padLeft(2, '0');
     final period = now.hour >= 12 ? "PM" : "AM";
     return "$hour:$minute $period";
   }
 
   Future<void> _sendMessage() async {
-    if (_controller.text.trim().isEmpty) return;
+    if (_controller.text
+        .trim()
+        .isEmpty) return;
     final userMessage = _controller.text.trim();
 
     setState(() {
@@ -6502,7 +6804,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
     _scrollToBottom();
 
     final provider =
-        Provider.of<MyLocationListProvider>(context, listen: false);
+    Provider.of<MyLocationListProvider>(context, listen: false);
 
     try {
       final reply = await provider.sendChatMessageProfile(
@@ -6548,6 +6850,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
   Widget build(BuildContext context) {
     return Column(
       children: [
+
         /// ── Header ──
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -6557,7 +6860,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
                 radius: 18,
                 backgroundColor: AppColors.primaryMain,
                 child:
-                    const Icon(Icons.smart_toy, color: Colors.white, size: 18),
+                const Icon(Icons.smart_toy, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 10),
               Column(
@@ -6646,14 +6949,17 @@ class _ChatbotContentState extends State<_ChatbotContent> {
 
               return Column(
                 crossAxisAlignment:
-                    isBot ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+                isBot ? CrossAxisAlignment.start : CrossAxisAlignment.end,
                 children: [
                   Container(
                     margin: const EdgeInsets.symmetric(vertical: 4),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     constraints: BoxConstraints(
-                      maxWidth: MediaQuery.of(context).size.width * 0.75,
+                      maxWidth: MediaQuery
+                          .of(context)
+                          .size
+                          .width * 0.75,
                     ),
                     decoration: BoxDecoration(
                       color: isBot
@@ -6664,10 +6970,10 @@ class _ChatbotContentState extends State<_ChatbotContent> {
                     child: isBot
                         ? _buildFormattedText(context, message["text"])
                         : Text(
-                            message["text"],
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 13),
-                          ),
+                      message["text"],
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 13),
+                    ),
                     // child: Text(
                     //   message["text"],
                     //   style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -6876,10 +7182,15 @@ class _ChatbotBottomSheetState extends State<_ChatbotBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
+    final screenHeight = MediaQuery
+        .of(context)
+        .size
+        .height;
 
     return Padding(
-      padding: MediaQuery.of(context).viewInsets,
+      padding: MediaQuery
+          .of(context)
+          .viewInsets,
       child: Container(
         height: _isFullScreen ? screenHeight : screenHeight * 0.62,
         decoration: const BoxDecoration(

@@ -14,8 +14,11 @@ import 'package:RiskSphere/providers/my_location_list_provider.dart';
 import '../../../providers/custom_tile_providers.dart';
 import '../../../providers/custom_tile_providers_main_hazards.dart';
 import 'location_details_popup.dart';
-import 'package:google_maps_cluster_manager_2/google_maps_cluster_manager_2.dart' as cluster_manager;
+import 'package:google_maps_cluster_manager_2/google_maps_cluster_manager_2.dart'
+    as cluster_manager;
 import 'message_card.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import '../../../utils/env.dart';
 
 class LocationProfileMapView extends StatefulWidget {
   final String accountId;
@@ -53,9 +56,11 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
   String? selectedHazardId;
   String? selectedVendor;
   bool isLoadingMainHazards = false;
+  MapType _currentMapType = MapType.satellite;
+  MapType _currentMapType1 = MapType.normal;
+  LatLng _currentCenter = LatLng(38.7946, 106.5348);
+
   CustomTileProviderMainHazards? _mainHazardTileProvider;
-
-
 
   @override
   void initState() {
@@ -77,13 +82,13 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
       isLoadingMainHazards = true;
     });
     try {
-      var provider = Provider.of<MyLocationListProvider>(context, listen: false);
+      var provider =
+          Provider.of<MyLocationListProvider>(context, listen: false);
       await provider.fetchMainTileProviders(context);
       print("Main hazard data: ${provider.mainHazardData}");
       if (provider.mainHazardData != null) {
         final hazardsData = provider.mainHazardData?['result'] as List;
         setState(() {
-
           mainHazards = hazardsData.map((h) => HazardData.fromJson(h)).toList();
           print("mainHazards: $mainHazards");
           if (mainHazards.isNotEmpty) {
@@ -112,8 +117,6 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
       // if heatmap is on, let the current hazard be the main hazard and we will change the heatmap wrt hazard selected from the tile provider
       if (_isHeatmapOn) {
         _selectedHazard = hazardId;
-
-
       } else {
         selectedHazardId = hazardId;
         final hazard = mainHazards.firstWhere((h) => h.id == hazardId);
@@ -128,7 +131,7 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
 
   // New function to handle vendor selection
   void _changeVendor(String? vendorName) {
-    if(!_isHeatmapOn) {
+    if (!_isHeatmapOn) {
       setState(() {
         selectedVendor = vendorName;
         _mainHazardTileProvider = CustomTileProviderMainHazards(
@@ -142,25 +145,30 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
 
   void _initializeClusterManager() {
     final allLocations =
-        Provider.of<MyLocationListProvider>(context, listen: false).fullLocationList;
+        Provider.of<MyLocationListProvider>(context, listen: false)
+            .fullLocationList;
 
     clusterManager = cluster_manager.ClusterManager<MyLocation>(
       allLocations,
       _updateMarkers,
       markerBuilder: _markerBuilder,
-      levels: [1, 4.25, 6.75], // Optional zoom levels
-      extraPercent: 0.2, // Optional padding to prevent clusters from popping in/out
+      levels: [1, 4.25, 6.75],
+      // Optional zoom levels
+      extraPercent: 0.2,
+      // Optional padding to prevent clusters from popping in/out
       stopClusteringZoom: 5.0,
     );
   }
 
-  Future<Marker> _markerBuilder(cluster_manager.Cluster<MyLocation> cluster) async {
+  Future<Marker> _markerBuilder(
+      cluster_manager.Cluster<MyLocation> cluster) async {
     if (cluster.isMultiple) {
       Color clusterColor = _determineClusterColor(cluster.items.toList());
       return Marker(
         markerId: MarkerId(cluster.getId()),
         position: cluster.location,
-        icon: await _getClusterBitmap(125, text: cluster.count.toString(), color: clusterColor),
+        icon: await _getClusterBitmap(125,
+            text: cluster.count.toString(), color: clusterColor),
         onTap: () {
           print(cluster.items); // You can access clustered items here
         },
@@ -174,7 +182,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
         markerId: MarkerId(location.id ?? ''),
         position: location.location,
         icon: BitmapDescriptor.defaultMarkerWithHue(_getMarkerHue(score ?? 0)),
-        visible: _showPins && (_selectedScore == null || _selectedScore == score),
+        visible:
+            _showPins && (_selectedScore == null || _selectedScore == score),
         onTap: () {
           showLocationDetailsPopup(context, location);
         },
@@ -192,7 +201,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
     }
 
     // Find the most common color
-    int dominantScore = colorCounts.entries.reduce((a, b) => a.value > b.value ? a : b).key;
+    int dominantScore =
+        colorCounts.entries.reduce((a, b) => a.value > b.value ? a : b).key;
     return _getColorFromScore(dominantScore);
   }
 
@@ -213,7 +223,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
     }
   }
 
-  Future<BitmapDescriptor> _getClusterBitmap(int size, {String? text, Color color = Colors.red}) async {
+  Future<BitmapDescriptor> _getClusterBitmap(int size,
+      {String? text, Color color = Colors.red}) async {
     final PictureRecorder pictureRecorder = PictureRecorder();
     final Canvas canvas = Canvas(pictureRecorder);
     final Paint paint = Paint()..color = color; // Use passed color here
@@ -249,17 +260,26 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
     });
 
     try {
-      var provider = Provider.of<MyLocationListProvider>(context, listen: false);
+      var provider =
+          Provider.of<MyLocationListProvider>(context, listen: false);
 
       if (_selectedTabIndex == 1) {
         // Fetch hazard data unconditionally if regenerate is true
-        if (regenerate || provider.hazardData == null || provider.hazardData?['heatmap'] == null) {
+        if (regenerate ||
+            provider.hazardData == null ||
+            provider.hazardData?['heatmap'] == null) {
           print("Fetching hazard data from API...");
-          var userProfileProvider = Provider.of<UserProfileProvider>(context, listen: false);
+          var userProfileProvider =
+              Provider.of<UserProfileProvider>(context, listen: false);
           var trialStatus = userProfileProvider.trialInfo['status'] ?? '';
           if (trialStatus.isNotEmpty) return;
           await provider.generateHeatMapForLocationsGeocoding(
-            context, widget.accountId, widget.subAccountId, false, regenerate, widget.sovId,
+            context,
+            widget.accountId,
+            widget.subAccountId,
+            false,
+            regenerate,
+            widget.sovId,
           );
         } else {
           print("Using cached hazard data.");
@@ -268,7 +288,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
         // Process hazard data
         Map<String, dynamic>? data = provider.hazardData;
         if (data == null || data.containsKey('message')) {
-          print("Re-fetching due to incomplete hazard data: ${data?['message']}");
+          print(
+              "Re-fetching due to incomplete hazard data: ${data?['message']}");
           return; // Exit early if the data is incomplete
         }
 
@@ -281,7 +302,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
         // Extract reducers
         if (hazards.isNotEmpty) {
           _reducers = hazards.entries.first.value.keys.toList();
-          _selectedReducer = _reducers.contains("mean") ? "mean" : _reducers.first;
+          _selectedReducer =
+              _reducers.contains("mean") ? "mean" : _reducers.first;
         }
 
         hazards.forEach((hazard, urls) {
@@ -359,8 +381,6 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
     _reducers = hazards.entries.first.value.keys.toList();
     _selectedReducer = _reducers.contains("mean") ? "mean" : _reducers.first;
 
-
-
     setState(() {
       hazards.forEach((hazard, urls) {
         Map<String, Map<int, String>> intensityMap = {};
@@ -390,12 +410,10 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
 
       _isHeatmapOn = !_isHeatmapOn;
       if (_isHeatmapOn) {
-        if(_showPins) {
+        if (_showPins) {
           _togglePinVisibility();
         }
-      } else {
-
-      }
+      } else {}
       _isLoading = true; // Start loading
     });
     if (!_isHeatmapOn) {
@@ -409,7 +427,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
         // Restore the selected hazard and reducer
         setState(() {
           _selectedHazard = _selectedHazard ?? _tileProviders.keys.first;
-          _tileProviders[_selectedHazard]?.updateReducer(_selectedReducer ?? "mean");
+          _tileProviders[_selectedHazard]
+              ?.updateReducer(_selectedReducer ?? "mean");
           _isLoading = false; // Stop loading
         });
       } else {
@@ -447,7 +466,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
         print("Clearing _selectedHazard temporarily to refresh tile overlays.");
         _selectedHazard = "";
       } else {
-        print("Either _selectedHazard or newReducer is null. Skipping tile provider update.");
+        print(
+            "Either _selectedHazard or newReducer is null. Skipping tile provider update.");
       }
     });
 
@@ -455,7 +475,7 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
     Future.delayed(Duration(milliseconds: 100), () {
       setState(() {
         _selectedHazard = _tileProviders.keys.firstWhere(
-                (key) => key.isNotEmpty && key == _selectedHazard,
+            (key) => key.isNotEmpty && key == _selectedHazard,
             orElse: () => _tileProviders.keys.first);
         print("Reapplied _selectedHazard: $_selectedHazard");
       });
@@ -495,7 +515,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
 
     // If heatmap is off, use the existing menu with mainHazards and vendors
     if (!_isHeatmapOn || _isLoading) {
-      if (!(_selectedTabIndex ==2  || _selectedTabIndex == 1) || mainHazards.isEmpty) {
+      if (!(_selectedTabIndex == 2 || _selectedTabIndex == 1) ||
+          mainHazards.isEmpty) {
         return SizedBox();
       }
 
@@ -528,7 +549,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
             },
             menuChildren: [
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: 200), // Limit height of the menu
+                constraints: BoxConstraints(maxHeight: 200),
+                // Limit height of the menu
                 child: SingleChildScrollView(
                   child: Column(
                     children: mainHazards.map((hazard) {
@@ -536,7 +558,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
                         child: Text(hazard.name, style: typography.InputLabel),
                         menuChildren: hazard.vendors.map((vendor) {
                           return MenuItemButton(
-                            child: Text(vendor.name, style: typography.InputLabel),
+                            child:
+                                Text(vendor.name, style: typography.InputLabel),
                             onPressed: () {
                               // Change hazard and vendor selection
                               _changeHazardLayer(hazard.id);
@@ -585,7 +608,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
           },
           menuChildren: [
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: 200), // Limit height of the menu
+              constraints: BoxConstraints(maxHeight: 200),
+              // Limit height of the menu
               child: SingleChildScrollView(
                 child: Column(
                   children: _tileProviders.keys.map((hazard) {
@@ -606,6 +630,68 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
           ],
         ),
       ),
+    );
+  }
+
+  void _showStreetViewDialog(BuildContext context, double lat, double lng) {
+    final apiKey = Env.get('GOOGLE_MAPS_API_KEY')
+        .trim()
+        .replaceAll("'", "")
+        .replaceAll('"', "");
+
+    final String html = '''
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+          <style>
+            body, html { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; }
+            iframe { border: none; width: 100%; height: 100%; }
+          </style>
+        </head>
+        <body>
+          <iframe
+            src="https://www.google.com/maps/embed/v1/streetview?key=$apiKey&location=$lat,$lng"
+            allowfullscreen>
+          </iframe>
+        </body>
+      </html>
+    ''';
+
+    final WebViewController controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..loadHtmlString(html);
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.7,
+              width: MediaQuery.of(context).size.width,
+              child: Stack(
+                children: [
+                  WebViewWidget(controller: controller),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: IconButton(
+                      icon: const Icon(Icons.close,
+                          color: Colors.black, size: 30),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -647,7 +733,7 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
       Provider.of<MyLocationListProvider>(context, listen: false)
           .fullLocationList
           .where((location) =>
-      _showPins || location.finalAddress?.score == _selectedScore)
+              _showPins || location.finalAddress?.score == _selectedScore)
           .toList(),
     );
   }
@@ -655,7 +741,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
   void _toggleScoreFilter(int score) {
     setState(() {
       if (_selectedScore == score) {
-        _selectedScore = null; // Show all scores if tapped on selected score again
+        _selectedScore =
+            null; // Show all scores if tapped on selected score again
       } else {
         _selectedScore = score;
       }
@@ -666,7 +753,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
       Provider.of<MyLocationListProvider>(context, listen: false)
           .fullLocationList
           .where((location) =>
-      _selectedScore == null || location.finalAddress?.score == _selectedScore)
+              _selectedScore == null ||
+              location.finalAddress?.score == _selectedScore)
           .toList(),
     );
   }
@@ -824,11 +912,11 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
     var typography = CustomTypography(context);
     return Consumer<MyLocationListProvider>(
         builder: (context, myLocationProvider, child) {
-          return Column(
-            children: [
-              // Heatmap Generation Button
-              /*_tileProviders.isEmpty && */
-              /*!myLocationProvider.isHeatMapGeneratingLive
+      return Column(
+        children: [
+          // Heatmap Generation Button
+          /*_tileProviders.isEmpty && */
+          /*!myLocationProvider.isHeatMapGeneratingLive
                   ?
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -849,336 +937,482 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
                         await _fetchHazardLayers(
                           regenerate: true,
                         ); // Call to generate the heatmap
-                       *//* setState(() {
+                       */ /* setState(() {
                           _isHeatmapOn = true; // Enable the heatmap view
-                        });*//*
+                        });*/ /*
                       }, child: Text('Update Heatmap', style: typography.ButtonLarge.copyWith(color: Colors.black,),),
                     ),
                   ],
                 ),
               ): SizedBox(),*/
-              SizedBox(height: 8),
-              // Container for the TabBar with arrows
-              Container(
-                margin: EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          SizedBox(height: 8),
+          // Container for the TabBar with arrows
+          Container(
+            margin: EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            ),
+            height: 50,
+            child: Row(
+              children: <Widget>[
+                // Left arrow button
+                IconButton(
+                  icon: Icon(Icons.arrow_left, color: Colors.grey),
+                  onPressed: _scrollLeft,
                 ),
-                height: 50,
-                child: Row(
-                  children: <Widget>[
-                    // Left arrow button
-                    IconButton(
-                      icon: Icon(Icons.arrow_left, color: Colors.grey),
-                      onPressed: _scrollLeft,
-                    ),
-                    // Scrollable TabBar
-                    Expanded(
-                      child: SingleChildScrollView(
-                        controller: _scrollController,
-                        scrollDirection: Axis.horizontal,
-                        child: TabBar(
-                          controller: _tabController,
-                          tabAlignment: TabAlignment.start,
-                          labelStyle: typography.Subtitle2,
-                          isScrollable: true,
-                          indicatorColor: Colors.lightBlueAccent,
-                          labelColor: Colors.lightBlueAccent,
-                          unselectedLabelColor: Colors.grey,
-                          tabs: [
-                            Tab(
-                              text: 'Geocoding',
-                            ),
-                            Tab(text: 'Hazard Score'),
-                          ],
+                // Scrollable TabBar
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    scrollDirection: Axis.horizontal,
+                    child: TabBar(
+                      controller: _tabController,
+                      tabAlignment: TabAlignment.start,
+                      labelStyle: typography.Subtitle2,
+                      isScrollable: true,
+                      indicatorColor: Colors.lightBlueAccent,
+                      labelColor: Colors.lightBlueAccent,
+                      unselectedLabelColor: Colors.grey,
+                      tabs: [
+                        Tab(
+                          text: 'Geocoding',
                         ),
-                      ),
+                        Tab(text: 'Hazard Score'),
+                      ],
                     ),
-                    // Right arrow button
-                    // IconButton(
-                    //   icon: Icon(Icons.arrow_right, color: Colors.grey),
-                    //   onPressed: _scrollRight,
-                    // ),
-                  ],
-                ),
-              ),
-              // Container with curved borders for the map view
-              Expanded(
-                child: Container(
-                  margin: EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(20),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    children: [
-                      GoogleMap(
-                        mapType:  _selectedTabIndex ==1 ?MapType.satellite: MapType.normal,
-                        initialCameraPosition: CameraPosition(
-                          target: LatLng(38.7946, 106.5348),
-                          zoom: 0,
-                        ),
-                        markers: _markers,
-                        onMapCreated: (GoogleMapController controller) {
-                          mapController = controller;
-                          clusterManager.setMapId(controller.mapId); // Set map ID for ClusterManager
-                          mapController.setMapStyle(_mapStyle);
-                        },
-                        tileOverlays: _selectedTabIndex == 0
-                            ? {} // No tile overlay when selectedTabIndex is 0
-                            : (_selectedHazard != null &&
-                            _tileProviders.containsKey(_selectedHazard) &&
-                            _mainHazardTileProvider != null &&
-                            selectedHazardId != null &&
-                            selectedVendor != null)
+                ),
+                // Right arrow button
+                // IconButton(
+                //   icon: Icon(Icons.arrow_right, color: Colors.grey),
+                //   onPressed: _scrollRight,
+                // ),
+              ],
+            ),
+          ),
+          // Container with curved borders for the map view
+          Expanded(
+            child: Container(
+              margin: EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  GoogleMap(
+                    mapType: _selectedTabIndex == 0
+                        ? _currentMapType
+                        : _currentMapType1,
+                    initialCameraPosition: CameraPosition(
+                      target: LatLng(38.7946, 106.5348),
+                      zoom: 0,
+                    ),
+                    markers: _markers,
+                    onMapCreated: (GoogleMapController controller) {
+                      mapController = controller;
+                      clusterManager.setMapId(
+                          controller.mapId); // Set map ID for ClusterManager
+                      mapController.setMapStyle(_mapStyle);
+                    },
+                    tileOverlays: _selectedTabIndex == 0
+                        ? {} // No tile overlay when selectedTabIndex is 0
+                        : (_selectedHazard != null &&
+                                _tileProviders.containsKey(_selectedHazard) &&
+                                _mainHazardTileProvider != null &&
+                                selectedHazardId != null &&
+                                selectedVendor != null)
                             ? {
-                          TileOverlay(
-                            tileOverlayId: TileOverlayId(selectedHazardId!),
-                            tileProvider: _mainHazardTileProvider!,
-                          ),
-                          TileOverlay(
-                            tileOverlayId: TileOverlayId(_selectedHazard!),
-                            tileProvider: _tileProviders[_selectedHazard!]!,
-                          ),
-                        }
+                                TileOverlay(
+                                  tileOverlayId:
+                                      TileOverlayId(selectedHazardId!),
+                                  tileProvider: _mainHazardTileProvider!,
+                                ),
+                                TileOverlay(
+                                  tileOverlayId:
+                                      TileOverlayId(_selectedHazard!),
+                                  tileProvider:
+                                      _tileProviders[_selectedHazard!]!,
+                                ),
+                              }
                             : (_mainHazardTileProvider != null &&
-                            selectedHazardId != null &&
-                            selectedVendor != null)
-                            ? {
-                          TileOverlay(
-                            tileOverlayId: TileOverlayId(selectedHazardId!),
-                            tileProvider: _mainHazardTileProvider!,
+                                    selectedHazardId != null &&
+                                    selectedVendor != null)
+                                ? {
+                                    TileOverlay(
+                                      tileOverlayId:
+                                          TileOverlayId(selectedHazardId!),
+                                      tileProvider: _mainHazardTileProvider!,
+                                    ),
+                                  }
+                                : {},
+                    onCameraMove: (position) {
+                      _currentCenter = position.target;
+                      clusterManager.onCameraMove(position);
+                    },
+                    // Update clusters on camera move
+                    onCameraIdle: clusterManager
+                        .updateMap, // Update clusters when camera stops
+                  ),
+                  _buildHazardControls(),
+                  _selectedTabIndex == 1
+                      ? SizedBox()
+                      : Positioned(
+                          bottom: 20,
+                          left: 10,
+                          child: Container(
+                            margin: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.brightness ==
+                                      Brightness.light
+                                  ? AppColors.paperElevation2Light
+                                  : AppColors.paperElevation2,
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.1),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 5),
+                                )
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FloatingActionButton.small(
+                                  heroTag: null,
+                                  elevation: 0,
+                                  backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .brightness ==
+                                          Brightness.light
+                                      ? AppColors.paperElevation2Light
+                                      : AppColors.paperElevation2,
+                                  onPressed: () {
+                                    setState(() {
+                                      List<MapType> mapTypes = [
+                                        MapType.normal,
+                                        MapType.satellite,
+                                        MapType.terrain,
+                                        MapType.hybrid
+                                      ];
+                                      int currentIndex =
+                                          mapTypes.indexOf(_currentMapType);
+                                      _currentMapType = mapTypes[
+                                          (currentIndex + 1) % mapTypes.length];
+                                    });
+                                  },
+                                  child: Icon(Icons.layers,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface),
+                                  tooltip: 'Change Map Type',
+                                ),
+                                const SizedBox(width: 8),
+                                FloatingActionButton.small(
+                                  heroTag: null,
+                                  elevation: 0,
+                                  backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .brightness ==
+                                          Brightness.light
+                                      ? AppColors.paperElevation2Light
+                                      : AppColors.paperElevation2,
+                                  onPressed: () {
+                                    _showStreetViewDialog(
+                                        context,
+                                        _currentCenter.latitude,
+                                        _currentCenter.longitude);
+                                  },
+                                  child: Icon(Icons.streetview,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface),
+                                  tooltip: 'Street View',
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                            ),
                           ),
-                        }
-                            : {},
-                        onCameraMove: clusterManager.onCameraMove, // Update clusters on camera move
-                        onCameraIdle: clusterManager.updateMap, // Update clusters when camera stops
+                        ),
+
+                  // Positioned widget for the heatmap toggle and reducer selection
+                  Positioned(
+                    top: 16,
+                    right: 16,
+                    child: Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.light
+                            ? AppColors.paperElavation25Light
+                            : AppColors.paperElavation25,
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      _buildHazardControls(),
-                      // Positioned widget for the heatmap toggle and reducer selection
-                      Positioned(
-                        top: 16,
-                        right: 16,
-                        child: Container(
-                          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).brightness == Brightness.light
-                                ? AppColors.paperElavation25Light
-                                : AppColors.paperElavation25,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
                             children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    'Locations',
-                                    style: typography.InputLabel.copyWith(
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Container(
-                                    height: 24,
-                                    width: 48,
-                                    child: Switch(
-                                      value: _showPins,
-                                      onChanged: (value) {
-                                        if (!_isHeatmapOn) {
-                                          _togglePinVisibility();
-                                        }
-                                      },
-                                      activeThumbColor: Theme.of(context).colorScheme.primary,
-                                      activeTrackColor:
-                                      Theme.of(context).colorScheme.primary.withOpacity(0.5),
-                                      inactiveThumbColor: Theme.of(context).colorScheme.surface,
-                                      inactiveTrackColor:
-                                      Theme.of(context).colorScheme.surface.withOpacity(0.5),
-                                    ),
-                                  ),
-                                  SizedBox(width: 8),
-                                  _selectedTabIndex == 1
-                                      ? MenuAnchor(
-                                    builder: (context, controller, child) {
-                                      return InkWell(
-                                        onTap: () {
-                                          var userProfileProvider =
-                                          Provider.of<UserProfileProvider>(context, listen: false);
-                                          final trialStatus = userProfileProvider.trialInfo['status'] ?? '';
-                                          final trialSubdestinations =
-                                              userProfileProvider.trialInfo['subDestinations'] ?? 0;
-                                          if (trialStatus != '') {
-                                            showDialog(
-                                              context: context,
-                                              barrierColor: Theme.of(context).colorScheme.surfaceContainerLowest,
-                                              builder: (BuildContext context) {
-                                                return Column(
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  children: [
-                                                    Row(
-                                                      mainAxisAlignment: MainAxisAlignment.end,
-                                                      children: [
-                                                        IconButton(
-                                                          icon: Icon(Icons.close),
-                                                          onPressed: () {
-                                                            Navigator.of(context).pop();
-                                                          },
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    MessageCard(
-                                                      isUpgrade: true,
-                                                      messageTextSpans: [
-                                                        TextSpan(
-                                                          text: 'Upgrade your account to generate heat map!',
-                                                          style: CustomTypography(context).Body1,
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ],
-                                                );
-                                              },
-                                            );
-                                            return;
-                                          }
-                                          if (_isLoading || Provider.of<MyLocationListProvider>(context, listen: false).isHeatMapGeneratingLive) {
-                                            // Prevent opening the menu if loading or heatmap is being generated
-                                            return;
-                                          }
-                                          if (_reducers.isEmpty) {
-                                            // Old implementation: Toggle heatmap directly if no reducers
-                                            _toggleHeatmap();
-                                          } else {
-                                            // Show the menu if reducers are available
-                                            if (controller.isOpen) {
-                                              controller.close();
-                                            } else {
-                                              controller.open();
-                                            }
-                                          }
-                                        },
-                                        child: Container(
-                                          height: 34,
-                                          width: 34,
-                                          padding: EdgeInsets.all(4),
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(8),
-                                            shape: BoxShape.rectangle,
-                                            color: _isHeatmapOn
-                                                ? Colors.orange.withOpacity(0.8)
-                                                : Theme.of(context).colorScheme.surface,
-                                          ),
-                                          child: _isLoading || Provider.of<MyLocationListProvider>(context, listen: false).isHeatMapGeneratingLive
-                                              ? Center(
-                                            child: SizedBox(
-                                              height: 20,
-                                              width: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                valueColor: AlwaysStoppedAnimation<Color>(
-                                                  Theme.of(context).colorScheme.primary,
-                                                ),
-                                              ),
-                                            ),
-                                          )
-                                              : SvgPicture.asset(
-                                            'assets/images/heatmap_icon.svg',
-                                            color: _isHeatmapOn
-                                                ? Colors.white
-                                                : Theme.of(context).colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    menuChildren: !_isLoading && !Provider.of<MyLocationListProvider>(context, listen: false).isHeatMapGeneratingLive
-                                        ? [
-                                      // Update Heatmap Button
-                                      MenuItemButton(
-                                        child: Text(
-                                          "Update Heatmap",
-                                          style: typography.InputLabel,
-                                        ),
-                                        onPressed: () async {
-                                          print("Updating heatmap...");
-                                          await _fetchHazardLayers(regenerate: true);
-                                        },
-                                      ),
-                                      Divider(height: 1, thickness: 1),
-                                      // "Switch off Heatmap" option when heatmap is on
-                                      if (_isHeatmapOn)
-                                        MenuItemButton(
-                                          child: Text("Switch off Heatmap", style: typography.InputLabel),
-                                          onPressed: () {
-                                            _toggleHeatmap(); // Turn off the heatmap
-                                          },
-                                        ),
-                                      if (_isHeatmapOn) Divider(height: 1, thickness: 1),
-                                      // List of reducers
-                                      ..._reducers.map((reducer) {
-                                        return MenuItemButton(
-                                          child: Text(reducer, style: typography.InputLabel),
-                                          onPressed: () {
-                                            if (!_isHeatmapOn) {
-                                              // Automatically turn on the heatmap if it's off
-                                              _toggleHeatmap();
-                                            }
-                                            _onReducerChanged(reducer); // Set the selected reducer
-                                          },
-                                        );
-                                      }).toList(),
-                                    ]
-                                        : [],
-                                  )
-
-
-
-
-
-
-
-                                      : SizedBox(),
-                                ],
+                              Text(
+                                'Locations',
+                                style: typography.InputLabel.copyWith(
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface,
+                                ),
                               ),
+                              SizedBox(width: 8),
+                              Container(
+                                height: 24,
+                                width: 48,
+                                child: Switch(
+                                  value: _showPins,
+                                  onChanged: (value) {
+                                    if (!_isHeatmapOn) {
+                                      _togglePinVisibility();
+                                    }
+                                  },
+                                  activeThumbColor:
+                                      Theme.of(context).colorScheme.primary,
+                                  activeTrackColor: Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withOpacity(0.5),
+                                  inactiveThumbColor:
+                                      Theme.of(context).colorScheme.surface,
+                                  inactiveTrackColor: Theme.of(context)
+                                      .colorScheme
+                                      .surface
+                                      .withOpacity(0.5),
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              _selectedTabIndex == 1
+                                  ? MenuAnchor(
+                                      builder: (context, controller, child) {
+                                        return InkWell(
+                                          onTap: () {
+                                            var userProfileProvider = Provider
+                                                .of<UserProfileProvider>(
+                                                    context,
+                                                    listen: false);
+                                            final trialStatus =
+                                                userProfileProvider
+                                                        .trialInfo['status'] ??
+                                                    '';
+                                            final trialSubdestinations =
+                                                userProfileProvider.trialInfo[
+                                                        'subDestinations'] ??
+                                                    0;
+                                            if (trialStatus != '') {
+                                              showDialog(
+                                                context: context,
+                                                barrierColor: Theme.of(context)
+                                                    .colorScheme
+                                                    .surfaceContainerLowest,
+                                                builder:
+                                                    (BuildContext context) {
+                                                  return Column(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      Row(
+                                                        mainAxisAlignment:
+                                                            MainAxisAlignment
+                                                                .end,
+                                                        children: [
+                                                          IconButton(
+                                                            icon: Icon(
+                                                                Icons.close),
+                                                            onPressed: () {
+                                                              Navigator.of(
+                                                                      context)
+                                                                  .pop();
+                                                            },
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      MessageCard(
+                                                        isUpgrade: true,
+                                                        messageTextSpans: [
+                                                          TextSpan(
+                                                            text:
+                                                                'Upgrade your account to generate heat map!',
+                                                            style:
+                                                                CustomTypography(
+                                                                        context)
+                                                                    .Body1,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
+                                              );
+                                              return;
+                                            }
+                                            if (_isLoading ||
+                                                Provider.of<MyLocationListProvider>(
+                                                        context,
+                                                        listen: false)
+                                                    .isHeatMapGeneratingLive) {
+                                              // Prevent opening the menu if loading or heatmap is being generated
+                                              return;
+                                            }
+                                            if (_reducers.isEmpty) {
+                                              // Old implementation: Toggle heatmap directly if no reducers
+                                              _toggleHeatmap();
+                                            } else {
+                                              // Show the menu if reducers are available
+                                              if (controller.isOpen) {
+                                                controller.close();
+                                              } else {
+                                                controller.open();
+                                              }
+                                            }
+                                          },
+                                          child: Container(
+                                            height: 34,
+                                            width: 34,
+                                            padding: EdgeInsets.all(4),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              shape: BoxShape.rectangle,
+                                              color: _isHeatmapOn
+                                                  ? Colors.orange
+                                                      .withOpacity(0.8)
+                                                  : Theme.of(context)
+                                                      .colorScheme
+                                                      .surface,
+                                            ),
+                                            child: _isLoading ||
+                                                    Provider.of<MyLocationListProvider>(
+                                                            context,
+                                                            listen: false)
+                                                        .isHeatMapGeneratingLive
+                                                ? Center(
+                                                    child: SizedBox(
+                                                      height: 20,
+                                                      width: 20,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        valueColor:
+                                                            AlwaysStoppedAnimation<
+                                                                Color>(
+                                                          Theme.of(context)
+                                                              .colorScheme
+                                                              .primary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  )
+                                                : SvgPicture.asset(
+                                                    'assets/images/heatmap_icon.svg',
+                                                    color: _isHeatmapOn
+                                                        ? Colors.white
+                                                        : Theme.of(context)
+                                                            .colorScheme
+                                                            .onSurface,
+                                                  ),
+                                          ),
+                                        );
+                                      },
+                                      menuChildren: !_isLoading &&
+                                              !Provider.of<
+                                                          MyLocationListProvider>(
+                                                      context,
+                                                      listen: false)
+                                                  .isHeatMapGeneratingLive
+                                          ? [
+                                              // Update Heatmap Button
+                                              MenuItemButton(
+                                                child: Text(
+                                                  "Update Heatmap",
+                                                  style: typography.InputLabel,
+                                                ),
+                                                onPressed: () async {
+                                                  print("Updating heatmap...");
+                                                  await _fetchHazardLayers(
+                                                      regenerate: true);
+                                                },
+                                              ),
+                                              Divider(height: 1, thickness: 1),
+                                              // "Switch off Heatmap" option when heatmap is on
+                                              if (_isHeatmapOn)
+                                                MenuItemButton(
+                                                  child: Text(
+                                                      "Switch off Heatmap",
+                                                      style: typography
+                                                          .InputLabel),
+                                                  onPressed: () {
+                                                    _toggleHeatmap(); // Turn off the heatmap
+                                                  },
+                                                ),
+                                              if (_isHeatmapOn)
+                                                Divider(
+                                                    height: 1, thickness: 1),
+                                              // List of reducers
+                                              ..._reducers.map((reducer) {
+                                                return MenuItemButton(
+                                                  child: Text(reducer,
+                                                      style: typography
+                                                          .InputLabel),
+                                                  onPressed: () {
+                                                    if (!_isHeatmapOn) {
+                                                      // Automatically turn on the heatmap if it's off
+                                                      _toggleHeatmap();
+                                                    }
+                                                    _onReducerChanged(
+                                                        reducer); // Set the selected reducer
+                                                  },
+                                                );
+                                              }).toList(),
+                                            ]
+                                          : [],
+                                    )
+                                  : SizedBox(),
                             ],
                           ),
-                        ),
+                        ],
                       ),
-
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-              // Score filter tray below the map with rounded corners
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.all(Radius.circular(20)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _buildScoreIndicator(1, Colors.red),
-                    SizedBox(width: 8),
-                    _buildScoreIndicator(2, Colors.orange),
-                    SizedBox(width: 8),
-                    _buildScoreIndicator(3, Colors.yellow),
-                    SizedBox(width: 8),
-                    _buildScoreIndicator(4, Colors.green),
-                    SizedBox(width: 8),
-                    _buildScoreIndicator(5, Colors.blue),
-                  ],
-                ),
-              ),
-              SizedBox(height: 16),
-            ],
-          );
-        }
-    );
+            ),
+          ),
+          // Score filter tray below the map with rounded corners
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.all(Radius.circular(20)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildScoreIndicator(1, Colors.red),
+                SizedBox(width: 8),
+                _buildScoreIndicator(2, Colors.orange),
+                SizedBox(width: 8),
+                _buildScoreIndicator(3, Colors.yellow),
+                SizedBox(width: 8),
+                _buildScoreIndicator(4, Colors.green),
+                SizedBox(width: 8),
+                _buildScoreIndicator(5, Colors.blue),
+              ],
+            ),
+          ),
+          SizedBox(height: 16),
+        ],
+      );
+    });
   }
 
   Widget _buildScoreIndicator(int score, Color color) {
@@ -1209,8 +1443,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
           Text(
             '$score',
             style: CustomTypography(context).InputLabel.copyWith(
-              color: Colors.white,
-            ),
+                  color: Colors.white,
+                ),
           ),
         ],
       ),
@@ -1247,8 +1481,8 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
           dataCompleteness: location.dataCompleteness ?? 0,
           //location.riskScore ?? 0,
           hazards: location.hazard ?? {},
-          geocodedAt: [location.finalAddress?.locationType??""],
-          occupancy: location.finalAddress?.placeTypes??["--"],
+          geocodedAt: [location.finalAddress?.locationType ?? ""],
+          occupancy: location.finalAddress?.placeTypes ?? ["--"],
           campus: location.finalAddress?.campusId,
           accountId: location.finalAddress?.accountId,
           accountName: location.finalAddress?.accountName,
@@ -1256,7 +1490,7 @@ class _LocationProfileMapViewState extends State<LocationProfileMapView>
           subAccountName: location.finalAddress?.subAccountName,
           sovId: location.finalAddress?.sovId,
           sovName: location.finalAddress?.sovName,
-          rented: location.finalAddress?.rented??false,
+          rented: location.finalAddress?.rented ?? false,
         );
       },
     );

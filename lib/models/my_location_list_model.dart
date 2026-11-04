@@ -239,10 +239,12 @@ class MyLocation with ClusterItem {
     geocodedAddress = json['geocoded_address'] ?? '';
 
     // Parse hazard as Map<String, HazardDetails>
-    if (json['hazard'] != null) {
+    if (json['hazard'] != null && json['hazard'] is Map) {
       hazard = {};
-      json['hazard'].forEach((key, value) {
-        hazard![key] = HazardDetails.fromJson(value);
+      (json['hazard'] as Map).forEach((key, value) {
+        if (value != null && value is Map) {
+          hazard![key.toString()] = HazardDetails.fromJson(value);
+        }
       });
     }
 
@@ -1335,23 +1337,42 @@ class HazardDetails {
     this.others,
   });
 
-  HazardDetails.fromJson(Map<String, dynamic> json) {
-    vendorName = json['vendor_name'];
+  HazardDetails.fromJson(dynamic jsonInput) {
+    if (jsonInput == null || jsonInput is! Map) return;
+    final Map<String, dynamic> json = Map<String, dynamic>.from(jsonInput);
+    vendorName = json['vendor_name']?.toString();
     value = json['value'];
     rating = json['rating'];
-    priority = json['priority'];
-    date = json['date'] != null
-        ? DateTime.fromMillisecondsSinceEpoch(
-            json['date']['_seconds'] * 1000 +
-                (json['date']['_nanoseconds'] ~/ 1000000),
-          )
-        : null;
+    priority = json['priority'] is int
+        ? json['priority'] as int
+        : int.tryParse(json['priority']?.toString() ?? '');
 
-// Parsing the `others` field
-    if (json['others'] != null) {
+    if (json['date'] != null) {
+      if (json['date'] is Map) {
+        final sec = json['date']['_seconds'];
+        final nano = json['date']['_nanoseconds'];
+        final secInt = sec is int ? sec : int.tryParse(sec?.toString() ?? '');
+        if (secInt != null) {
+          final nanoInt =
+              nano is int ? nano : (int.tryParse(nano?.toString() ?? '') ?? 0);
+          date = DateTime.fromMillisecondsSinceEpoch(
+            secInt * 1000 + (nanoInt ~/ 1000000),
+          );
+        }
+      } else if (json['date'] is String) {
+        date = DateTime.tryParse(json['date']);
+      } else if (json['date'] is int) {
+        date = DateTime.fromMillisecondsSinceEpoch(json['date']);
+      }
+    }
+
+    // Parsing the `others` field
+    if (json['others'] != null && json['others'] is Map) {
       others = {};
-      json['others'].forEach((key, value) {
-        others![key] = HazardDetails.fromJson(value);
+      (json['others'] as Map).forEach((key, val) {
+        if (val != null && val is Map) {
+          others![key.toString()] = HazardDetails.fromJson(val);
+        }
       });
     }
   }
@@ -1609,14 +1630,18 @@ class DataCompleteness {
 class GraphData {
   List<SovResults>? sovResults;
   GeocodeCounts? geocodeCounts;
+  GeocodeCounts? overallCounts;
   GlobalPerilCounts? globalSovPerilCounts;
   PdValues? pdValues;
+  bool? isHazardProcessed;
 
   GraphData(
       {this.sovResults,
       this.geocodeCounts,
+      this.overallCounts,
       this.globalSovPerilCounts,
-      this.pdValues});
+      this.pdValues,
+      this.isHazardProcessed});
 
   GraphData.fromJson(Map<String, dynamic> json) {
     if (json['sov_results'] != null) {
@@ -1630,11 +1655,17 @@ class GraphData {
         ? GeocodeCounts.fromJson(json['geocode_counts'])
         : null;
 
+    overallCounts = json['overall_counts'] != null
+        ? GeocodeCounts.fromJson(json['overall_counts'])
+        : null;
+
     globalSovPerilCounts = json['global_peril_counts'] != null
         ? GlobalPerilCounts.fromJson(json['global_peril_counts'])
         : null;
     pdValues =
         json['pd_values'] != null ? PdValues.fromJson(json['pd_values']) : null;
+    
+    isHazardProcessed = json['is_hazard_processed'];
   }
 
   Map<String, dynamic> toJson() {
@@ -1645,12 +1676,16 @@ class GraphData {
     if (geocodeCounts != null) {
       data['geocode_counts'] = geocodeCounts!.toJson();
     }
+    if (overallCounts != null) {
+      data['overall_counts'] = overallCounts!.toJson();
+    }
     if (globalSovPerilCounts != null) {
       data['global_peril_counts'] = globalSovPerilCounts!.toJson();
     }
     if (pdValues != null) {
       data['pd_values'] = pdValues!.toJson();
     }
+    data['is_hazard_processed'] = isHazardProcessed;
     return data;
   }
 }

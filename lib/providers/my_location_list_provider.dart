@@ -2,7 +2,6 @@ import 'dart:developer';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dio/dio.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:RiskSphere/design_system/primitives/custom_typography.dart';
@@ -52,6 +51,20 @@ class MyLocationListProvider with ChangeNotifier {
   bool isAddToSOVPreparing = false;
   String? _chatSessionId;
   bool isChatLoading = false;
+
+  // Pagination states
+  String? _pageToken;
+  bool _nextPageExists = true;
+  String? _overallPageToken;
+  bool _overallNextPageExists = true;
+  String? _allPageToken;
+  bool _allNextPageExists = true;
+  String? _certifiedPageToken;
+  bool _certifiedNextPageExists = true;
+
+  bool get nextPageExists => _nextPageExists;
+
+  bool get certifiedNextPageExists => _certifiedNextPageExists;
 
   String? get chatSessionId => _chatSessionId;
   bool _isMonitorLoading = false;
@@ -138,17 +151,19 @@ class MyLocationListProvider with ChangeNotifier {
   Future<void> fetchLocationActivityLogs(String locationId) async {
     try {
       final headers = await CommonHeaders.createHeaders();
-      final url = "${AppConstant.baseURL1}/locations_v2/getlocation_activity?location_id=$locationId";
-      
+      final url =
+          "${AppConstant.baseURL}/locations_v2/getlocation_activity?location_id=$locationId";
+
       print("Fetching location activity logs from: $url");
       final response = await http.get(Uri.parse(url), headers: headers);
       print("Activity logs status code: ${response.statusCode}");
-      
+
       if (response.statusCode == 200) {
         final jsonResponse = json.decode(response.body);
         if (jsonResponse['results'] != null) {
           final List<dynamic> logsJson = jsonResponse['results'];
-          _allActivitylogs = logsJson.map((v) => AllActivityLogs.fromJson(v)).toList();
+          _allActivitylogs =
+              logsJson.map((v) => AllActivityLogs.fromJson(v)).toList();
           print("Loaded ${_allActivitylogs.length} activity logs.");
           notifyListeners();
         } else {
@@ -210,11 +225,6 @@ class MyLocationListProvider with ChangeNotifier {
     String accountId,
     String subAccountId,
   ) async {
-    print(" listenLocationsFromFirestore called");
-    print(" Account ID: $accountId");
-    print(" Sub Account ID: $subAccountId");
-    print(" Firebase Project ID: ${Firebase.app().options.projectId}");
-    print(" Firebase Project ID: ${Firebase.app().options.projectId}");
 
     try {
       isLoading = true;
@@ -298,6 +308,7 @@ class MyLocationListProvider with ChangeNotifier {
     required BuildContext context,
     required List<String> hurricaneIds,
     required List<String> earthquakeIds,
+    List<String> wildfireIds = const [],
     required String sovId,
   }) async {
     try {
@@ -309,6 +320,7 @@ class MyLocationListProvider with ChangeNotifier {
       final payload = {
         "hurricane_kineticast": hurricaneIds,
         "earthquake_usgs": earthquakeIds,
+        "fire_kineticast": wildfireIds,
         "sov_id": sovId,
       };
 
@@ -1401,7 +1413,7 @@ class MyLocationListProvider with ChangeNotifier {
     clearSelection();
   }
 
-  Future<void> addSelectedToSOV1(
+  Future<void> addSelectedToSOVMAP(
     BuildContext context,
     String accountID,
     String subAccountID,
@@ -1701,6 +1713,9 @@ class MyLocationListProvider with ChangeNotifier {
           "?show_full_list=false&account_id=$accountID&sub_account_id=$subAccountID";
 
       print(url);
+      if (page != 1 && _allPageToken != null && _allPageToken!.isNotEmpty) {
+        url += "&pageToken=$_allPageToken";
+      }
       var uri = Uri.parse(url);
 
       var response = await http.get(
@@ -1718,6 +1733,9 @@ class MyLocationListProvider with ChangeNotifier {
         final locationListModel =
             await compute<Map<String, dynamic>, MyLocationModel>(
                 MyLocationModel.fromJson, jsonResponse as Map<String, dynamic>);
+
+        _allPageToken = jsonResponse["pageToken"];
+        _allNextPageExists = jsonResponse["nextPageExists"] ?? false;
 
         //summaryList = locationListModel.summaryList ?? [];
         //mainSovRating = locationListModel. ?? 0.0;
@@ -1935,18 +1953,25 @@ class MyLocationListProvider with ChangeNotifier {
     String? subAccountID,
     String? processId,
     String? subProcessId,
-    String? sovID,
-  ) async {
-    if (_isFetching) return; // Prevent multiple concurrent calls
+    String? sovID, {
+    int retryCount = 0,
+  }) async {
+    if (page == 1) {
+      // Force reset _isFetching on page 1 so refresh is never locked out
+      _isFetching = false;
+    } else if (_isFetching) {
+      return; // Prevent multiple concurrent pagination calls
+    }
     _isFetching = true;
 
     try {
       // If requested page is beyond total pages, return early
-      if (page > totalPages && totalPages != 0) return;
+      if (page != 1 && !_nextPageExists) return;
 
       if (page == 1) {
-        myLocationList = [];
         isLoading = true;
+        _pageToken = null;
+        _nextPageExists = true;
       } else {
         isNextPageLoading = true;
       }
@@ -1956,8 +1981,8 @@ class MyLocationListProvider with ChangeNotifier {
 
       // Build URL dynamically
       var url = sovID != null && sovID.isNotEmpty
-          ? "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&account_id=$accountID&sub_account_id=$subAccountID&sov_id=$sovID&zip=&search=&sort=&campus_name="
-          : "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&account_id=$accountID&sub_account_id=$subAccountID";
+          ? "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&account_id=$accountID&sub_account_id=$subAccountID&sov_id=$sovID&zip=&search=&sort=&campus_name="
+          : "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&account_id=$accountID&sub_account_id=$subAccountID";
 
       if (countries.isNotEmpty) url += "&country=${countries.join(',')}";
       if (zipcode.isNotEmpty) url += "&zip=$state";
@@ -1978,13 +2003,24 @@ class MyLocationListProvider with ChangeNotifier {
       if (processId != null) url += "&process_id=$processId";
       if (subProcessId != null) url += "&sub_process_id=$subProcessId";
 
+      // Append cursor pageToken for page > 1
+      if (page != 1 && _pageToken != null && _pageToken!.isNotEmpty) {
+        url += "&pageToken=$_pageToken";
+      }
+
       var uri = Uri.parse(url);
-      var response = await http.get(uri, headers: headers);
+
+      // 15-second timeout mechanism
+      var response = await http.get(uri, headers: headers).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw TimeoutException(
+              "Location list fetch timed out after 15 seconds");
+        },
+      );
 
       if (response.statusCode == 200) {
         var jsonResponse = json.decode(response.body);
-        // MyLocationModel locationListModel =
-        //     MyLocationModel.fromJson(jsonResponse);
         final locationListModel =
             await compute<Map<String, dynamic>, MyLocationModel>(
                 MyLocationModel.fromJson, jsonResponse as Map<String, dynamic>);
@@ -1996,16 +2032,39 @@ class MyLocationListProvider with ChangeNotifier {
         isAnyLocationSelected =
             locationListModel.isAnyHazardProcessing ?? false;
 
-        // Calculate total pages
-        totalPages = (locationHits / pageSize).ceil();
+        // Calculate total pages & cursor token
+        _pageToken = jsonResponse["pageToken"];
+        _nextPageExists = jsonResponse["nextPageExists"] ?? false;
+
+        final results = locationListModel.results ?? [];
 
         if (page == 1) {
-          myLocationList = locationListModel.results ?? [];
+          myLocationList = results;
           grapDataProfile = locationListModel.graphData;
           locationcount = locationListModel.totalRecords ?? 0;
+
+          // Auto-retry recovery if count > 0 but results array came back empty
+          if (locationcount > 0 && myLocationList.isEmpty && retryCount < 2) {
+            debugPrint(
+                "Location count is $locationcount but list came back empty. Auto-retrying... (attempt ${retryCount + 1})");
+            _isFetching = false;
+            await Future.delayed(const Duration(seconds: 1));
+            return await fetchLocationList(
+              context,
+              searchQuery,
+              page,
+              pageSize,
+              accountID,
+              subAccountID,
+              processId,
+              subProcessId,
+              sovID,
+              retryCount: retryCount + 1,
+            );
+          }
         } else {
           // Append next page results
-          addToMyLocationList(locationListModel.results ?? []);
+          addToMyLocationList(results);
         }
       } else {
         var errorMsg =
@@ -2015,6 +2074,26 @@ class MyLocationListProvider with ChangeNotifier {
     } catch (e, stackTrace) {
       print("Error fetching locations: $e");
       print(stackTrace);
+
+      // Auto-retry on timeout or network error for page 1
+      if (page == 1 && retryCount < 2) {
+        debugPrint(
+            "Location fetch failed/timed out on page 1. Auto-retrying... (attempt ${retryCount + 1})");
+        _isFetching = false;
+        await Future.delayed(const Duration(seconds: 1));
+        return await fetchLocationList(
+          context,
+          searchQuery,
+          page,
+          pageSize,
+          accountID,
+          subAccountID,
+          processId,
+          subProcessId,
+          sovID,
+          retryCount: retryCount + 1,
+        );
+      }
     } finally {
       // Reset loading flags
       isLoading = false;
@@ -2038,11 +2117,16 @@ class MyLocationListProvider with ChangeNotifier {
     _isFetching = true;
 
     try {
-      if (page > totalPages && totalPages != 0) return;
+      if (page != 1 && !_overallNextPageExists) return;
 
       if (page == 1) {
-        overallLocationList = [];
-        isLoading = true;
+        if (overallLocationList.isEmpty) {
+          isLoading = true;
+        } else {
+          isNextPageLoading = true;
+        }
+        _overallPageToken = null;
+        _overallNextPageExists = true;
       } else {
         isNextPageLoading = true;
       }
@@ -2052,8 +2136,8 @@ class MyLocationListProvider with ChangeNotifier {
 
       // Build URL dynamically
       var url = sovID != null && sovID.isNotEmpty
-          ? "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&account_id=$accountID&sub_account_id=$subAccountID&sov_id=$sovID&zip=&search=&sort=&campus_name="
-          : "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&account_id=$accountID&sub_account_id=$subAccountID";
+          ? "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&account_id=$accountID&sub_account_id=$subAccountID&sov_id=$sovID&zip=&search=&sort=&campus_name="
+          : "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&account_id=$accountID&sub_account_id=$subAccountID";
 
       if (countries.isNotEmpty) url += "&country=${countries.join(',')}";
       if (zipcode.isNotEmpty) url += "&zip=$state";
@@ -2072,6 +2156,13 @@ class MyLocationListProvider with ChangeNotifier {
       if (processId != null) url += "&process_id=$processId";
       if (subProcessId != null) url += "&sub_process_id=$subProcessId";
 
+      // Append cursor pageToken for page > 1
+      if (page != 1 &&
+          _overallPageToken != null &&
+          _overallPageToken!.isNotEmpty) {
+        url += "&pageToken=$_overallPageToken";
+      }
+
       var uri = Uri.parse(url);
       var response = await http.get(uri, headers: headers);
 
@@ -2085,6 +2176,9 @@ class MyLocationListProvider with ChangeNotifier {
         isAnyLocationSelected =
             locationListModel.isAnyHazardProcessing ?? false;
 
+        _overallPageToken = jsonResponse["pageToken"];
+        _overallNextPageExists = jsonResponse["nextPageExists"] ?? false;
+
         // Calculate total pages
         totalPages = (locationHits / pageSize).ceil();
 
@@ -2092,7 +2186,7 @@ class MyLocationListProvider with ChangeNotifier {
           overallLocationList = locationListModel.results ?? [];
         } else {
           // Append next page results
-          addToMyLocationList(locationListModel.results ?? []);
+          overallLocationList.addAll(locationListModel.results ?? []);
         }
       } else {
         var errorMsg =
@@ -2141,10 +2235,10 @@ class MyLocationListProvider with ChangeNotifier {
       var url;
       if (sovID != null) {
         url =
-            "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&account_id=$accountID&show_full_list=true&conflicts=true&sub_account_id=$subAccountID&sov_id=$sovID";
+            "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&account_id=$accountID&show_full_list=true&conflicts=true&sub_account_id=$subAccountID&sov_id=$sovID";
       } else {
         url =
-            "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&account_id=$accountID&sub_account_id=$subAccountID&conflicts=true&show_full_list=true";
+            "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&account_id=$accountID&sub_account_id=$subAccountID&conflicts=true&show_full_list=true";
       }
 
       if (countries.isNotEmpty) url += "&country=${countries.join(',')}";
@@ -2323,11 +2417,11 @@ class MyLocationListProvider with ChangeNotifier {
       return "Something went wrong";
     }
   }
+
   Future<String?> sendChatDashboardMessage({
     required BuildContext context,
     required String message,
     required String page,
-
   }) async {
     try {
       var headers = await CommonHeaders.createHeaders();
@@ -2367,6 +2461,7 @@ class MyLocationListProvider with ChangeNotifier {
       return "Something went wrong";
     }
   }
+
   Future<String?> sendChatPurchaseMessage({
     required BuildContext context,
     required String message,
@@ -2453,12 +2548,13 @@ class MyLocationListProvider with ChangeNotifier {
     String? sovID,
   ]) async {
     try {
-      // Stop extra page calls
-      if (page > certifiedTotalPages && page != 1) return;
+      if (page != 1 && !_certifiedNextPageExists) return;
 
       if (page == 1) {
         isCertifiedLoading = true;
         certifiedLocationList = []; // <--- ADD THIS
+        _certifiedPageToken = null;
+        _certifiedNextPageExists = true;
       } else {
         isNextPageCertifiedLoading = true;
       }
@@ -2466,7 +2562,7 @@ class MyLocationListProvider with ChangeNotifier {
       var headers = await CommonHeaders.createHeaders();
 
       var url =
-          "${AppConstant.MY_LOCATION}?page=$page&pageSize=$pageSize&score=5&account_id=$accountID&sub_account_id=$subAccountID";
+          "${AppConstant.MY_LOCATION}?pageSize=$pageSize&direction=forward&score=5&account_id=$accountID&sub_account_id=$subAccountID";
 
       if (sovID != null) url += "&sov_id=$sovID";
       if (countries.isNotEmpty) url += "&country=${countries.join(",")}";
@@ -2489,6 +2585,8 @@ class MyLocationListProvider with ChangeNotifier {
       if (processId != null) url += "&process_id=$processId";
       if (subProcessId != null) url += "&sub_process_id=$subProcessId";
 
+      if (page != 1 && _certifiedPageToken != null)
+        url += "&pageToken=$_certifiedPageToken";
       var response = await http.get(Uri.parse(url), headers: headers);
 
       if (response.statusCode == 200) {
@@ -2497,9 +2595,8 @@ class MyLocationListProvider with ChangeNotifier {
         final locationListModel = await compute(
             parseMyLocationModel, jsonResponse as Map<String, dynamic>);
 
-        // FIX: Use totalPages from API
-        int totalItems = locationListModel.totalCertified ?? 0;
-        certifiedTotalPages = (totalItems / pageSize).ceil();
+        _certifiedPageToken = jsonResponse["pageToken"];
+        _certifiedNextPageExists = jsonResponse["nextPageExists"] ?? false;
 
         if (page == 1) {
           certifiedLocationList = locationListModel.results ?? [];
@@ -3837,9 +3934,11 @@ class MyLocationListProvider with ChangeNotifier {
                 MyLocationModel.fromJson, jsonResponse as Map<String, dynamic>);
 
         if (locationId != null && locationId.isNotEmpty) {
-          allAcitivityLogs = locationListModel.filterByLocationResult?.allActivityLogs ?? [];
+          allAcitivityLogs =
+              locationListModel.filterByLocationResult?.allActivityLogs ?? [];
         } else {
-          allAcitivityLogs = (locationListModel.results != null && locationListModel.results!.isNotEmpty)
+          allAcitivityLogs = (locationListModel.results != null &&
+                  locationListModel.results!.isNotEmpty)
               ? (locationListModel.results![0].allActivityLogs ?? [])
               : [];
         }

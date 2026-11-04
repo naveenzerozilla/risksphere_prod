@@ -648,6 +648,23 @@ class SharedPreferenceService {
     return value;
   }
 
+  static Future<void> setKineticast(String value) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString('fire_kineticast', value);
+    // print('Set hazard hub license to $value');
+  }
+
+  static Future<String?> getKineticast() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? value = prefs.getString('fire_kineticast');
+    //print('Retrieved hazard license with value $value');
+    return value;
+  }
+
+  static Future<void> setWildfire(String value) async => setKineticast(value);
+
+  static Future<String?> getWildfire() async => getKineticast();
+
   static Future<void> setEarthquake(String value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString('earthquake_usgs', value);

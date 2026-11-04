@@ -76,6 +76,9 @@ class _LocationListMapViewState extends State<LocationListMapView>
   bool _mapReady = false;
   bool _locationsLoaded = false;
   bool _firstAttachDone = false;
+  bool _isBackgroundLoading = false;
+  int _loadedCount = 0;
+  int _totalCount = 0;
 
   List<MyLocation> _allDatasetLocations = []; // full unfiltered list
   List<MyLocation> _filteredLocations = []; // filtered by subAccountId
@@ -122,22 +125,118 @@ class _LocationListMapViewState extends State<LocationListMapView>
     _initializeClusterManager();
     _fetchMainHazardLayers();
 
-    // Load dataset ID first, then download the dataset.
     _initialize();
   }
 
   Future<void> _initialize() async {
+    final provider =
+        Provider.of<MyLocationListProvider>(context, listen: false);
+
+    if (provider.fullLocationList.isNotEmpty) {
+      setState(() {
+        _allDatasetLocations = List.from(provider.fullLocationList);
+        _filteredLocations = List.from(provider.fullLocationList);
+        _locationsLoaded = true;
+        _loadedCount = _filteredLocations.length;
+        _totalCount =
+            provider.totalRecords > 0 ? provider.totalRecords : _loadedCount;
+      });
+    } else {
+      setState(() {
+        _locationsLoaded = true;
+      });
+    }
+
+    setState(() {
+      _isBackgroundLoading = true;
+    });
+
+    await loadLocationsFromApi();
+
     await getdata();
-
-    debugPrint("Dataset ID Loaded: $datasetID");
-
     if (datasetID != null &&
         datasetID!.isNotEmpty &&
         datasetID != "1" &&
-        datasetID != "null") {
+        datasetID != "null" &&
+        _allDatasetLocations.isEmpty) {
       await loadDatasetLocations();
-    } else {
-      debugPrint("Invalid Dataset ID: $datasetID");
+    }
+
+    if (mounted) {
+      setState(() {
+        _isBackgroundLoading = false;
+      });
+    }
+  }
+
+  Future<void> loadLocationsFromApi() async {
+    try {
+      final provider =
+          Provider.of<MyLocationListProvider>(context, listen: false);
+      int currentPage = 1;
+      const int pageSize = 10;
+      bool hasMore = true;
+
+      while (hasMore && mounted) {
+        await provider.fetchLocationListMapSov(
+          context,
+          "",
+          currentPage,
+          pageSize,
+          widget.accountId,
+          widget.subAccountId,
+          null,
+          null,
+          widget.sovId,
+        );
+
+        final newLocations = provider.fullLocationList;
+        if (newLocations.isEmpty) {
+          break;
+        }
+
+        if (!mounted) return;
+
+        final totalRecords = provider.totalRecords;
+        final totalPages = provider.totalPages;
+
+        setState(() {
+          _allDatasetLocations = List.from(newLocations);
+          _activeSubAccountFilter = widget.subAccountId;
+          _filteredLocations = List.from(newLocations);
+          _locationsLoaded = true;
+          _loadedCount = _filteredLocations.length;
+          _totalCount = totalRecords;
+        });
+
+        if (_mapReady && _filteredLocations.isNotEmpty) {
+          clusterManager.setItems(_filteredLocations);
+          clusterManager.updateMap();
+
+          if (!_firstAttachDone) {
+            _zoomToAllLocations();
+            _firstAttachDone = true;
+          }
+        }
+
+        debugPrint(
+            "Loaded page $currentPage/$totalPages. Total items: ${_filteredLocations.length}/$totalRecords");
+
+        if (currentPage >= totalPages || newLocations.length >= totalRecords) {
+          hasMore = false;
+        } else {
+          currentPage++;
+        }
+      }
+    } catch (e, stackTrace) {
+      debugPrint("loadLocationsFromApi error: $e");
+      debugPrint(stackTrace.toString());
+    } finally {
+      if (mounted) {
+        setState(() {
+          _locationsLoaded = true;
+        });
+      }
     }
   }
 
@@ -153,7 +252,12 @@ class _LocationListMapViewState extends State<LocationListMapView>
   }
 
   void _applySubAccountFilter() {
-    if (_activeSubAccountFilter == null || _activeSubAccountFilter!.isEmpty) {
+    final isAllSubAccounts = _activeSubAccountFilter == null ||
+        _activeSubAccountFilter!.isEmpty ||
+        _activeSubAccountFilter!.toLowerCase() == "all" ||
+        _activeSubAccountFilter == "0";
+
+    if (isAllSubAccounts) {
       _filteredLocations = List.from(_allDatasetLocations);
     } else {
       _filteredLocations = _allDatasetLocations
@@ -251,6 +355,9 @@ class _LocationListMapViewState extends State<LocationListMapView>
       final List<MyLocation> allLocations = [];
 
       final String selectedSubAccountId = widget.subAccountId;
+      final bool isAllSubAccounts = selectedSubAccountId.isEmpty ||
+          selectedSubAccountId.toLowerCase() == "all" ||
+          selectedSubAccountId == "0";
 
       for (final feature in features) {
         final geometry = feature['geometry'];
@@ -268,17 +375,23 @@ class _LocationListMapViewState extends State<LocationListMapView>
           continue;
         }
 
-        final locationId = props['location_id']?.toString() ?? '';
+        final locationId = props['location_id']?.toString() ??
+            props['locationId']?.toString() ??
+            '';
         final address = props['address']?.toString() ?? '';
         final city = props['city']?.toString() ?? '';
-        final overallScore = props['overall_score'] ?? 0;
-        final subAccountId = props['sub_account_id']?.toString() ?? '';
+        final overallScore = props['overall_score'] ?? props['score'] ?? 0;
+        final subAccountId = props['sub_account_id']?.toString() ??
+            props['subAccountId']?.toString() ??
+            '';
 
         debugPrint(
             "Dataset SubAccount: $subAccountId | Selected: $selectedSubAccountId");
 
-        // Filter based on selected Sub Account Id
-        if (selectedSubAccountId.isNotEmpty &&
+        // Filter based on selected Sub Account Id if specific
+        if (!isAllSubAccounts &&
+            selectedSubAccountId.isNotEmpty &&
+            subAccountId.isNotEmpty &&
             subAccountId != selectedSubAccountId) {
           continue;
         }
@@ -960,6 +1073,56 @@ class _LocationListMapViewState extends State<LocationListMapView>
                   },
                   // onCameraIdle: clusterManager.updateMap,
                 ),
+
+                // Loading Overlay Indicator
+                if (_isBackgroundLoading)
+                  Positioned(
+                    top: 12,
+                    left: 16,
+                    right: 16,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                    AppColors.primaryMain),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              _totalCount > 0
+                                  ? "Loading locations... ($_loadedCount/$_totalCount)"
+                                  : "Loading locations...",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
 
                 // 2D/3D toggle
                 Positioned(

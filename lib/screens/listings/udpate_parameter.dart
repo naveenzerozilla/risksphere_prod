@@ -73,12 +73,13 @@ class _UpdateParameterScreenState extends State<UpdateParameterScreen>
       _accountQuery = query;
       print("Query set to: $_accountQuery");
       var provider = Provider.of<AccountListProvider>(context, listen: false);
-      provider.page = 1;
       await provider.updateRecommendation(context, widget.item.locationId!);
     });
   }
 
   void autoCompleteDebounce(
+
+      
     VoidCallback callback, {
     Duration duration = const Duration(seconds: 1),
   }) {

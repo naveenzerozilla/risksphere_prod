@@ -43,8 +43,8 @@ class AddLocationScreen extends StatefulWidget {
   final String? accountId;
   final String? subAccountId;
   final String? accountName;
-  final String? subAccountName;
   final String sovId;
+  final String? subAccountName;
   final String sovName;
   final String? locationId;
   final String? locationName;
@@ -632,8 +632,10 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
                                                       crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                       children: [
-                                                        if (!isKeyboardVisible) ...[
-                                                          Container(
+                                                        Visibility(
+                                                          visible: !isKeyboardVisible,
+                                                          maintainState: true,
+                                                          child: Container(
                                                             margin: const EdgeInsets
                                                                 .symmetric(horizontal: 8),
                                                             child: SizedBox(
@@ -718,7 +720,7 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
                                                                   )),
                                                             ),
                                                           ),
-                                                        ],
+                                                        ),
                                                         // Text(widget.locationName.toString()),
                                                         // Text("widget.locationName".toString()),
                                                         SizedBox(
@@ -2083,9 +2085,9 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
                                                                                         .fetchSovList(
                                                                                       context,
                                                                                       value,
-                                                                                      1,
-                                                                                      100,
                                                                                       '',
+                                                                                      isRefresh: true,
+                                                                                      pageSize: 100,
                                                                                     );
                                                                                   },
                                                                                 );
@@ -2966,14 +2968,8 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
 
       if (placemarks.isNotEmpty) {
         final place = placemarks[0];
-        print(" Address components:");
-        print(" Street: ${place}");
-        print(" Locality: ${place.subAdministrativeArea}");
-        print(" Administrative Area: ${place.administrativeArea}");
-        print(" Postal Code: ${place.name}");
-        print(" Country: ${place.country}");
-        print(" Country: ${place}");
 
+        print(" Street: ${place}");
         _updateFormFieldsWithPlacemark(place);
       } else {
         print(" No placemarks found");
@@ -2981,7 +2977,7 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
       }
     } catch (e) {
       print("Reverse geocoding failed: $e");
-      print(" Platform: ${Theme.of(context).platform}");
+
 
       // Use fallback address with coordinates
       _setFallbackAddress(position);
