@@ -1,78 +1,114 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../design_system/components/custom_drawer.dart';
-import '../../providers/custom_tile_providers.dart';
+import 'geotiff_decoder.dart';
+import 'widgets/wildfire_cards.dart';
+import 'widgets/wildfire_chart_widget.dart';
+import 'widgets/wildfire_map_overlays.dart';
+import 'wildfire_geometry.dart';
 import 'wildfire_service.dart';
+import 'wildfire_tile_providers.dart';
 
 class WildfireScreen extends StatefulWidget {
   final WildfireEvent? initialEvent;
   final String? initialEventId;
+  final String? initialEventName;
 
-  const WildfireScreen({super.key, this.initialEvent, this.initialEventId});
+  const WildfireScreen({
+    super.key,
+    this.initialEvent,
+    this.initialEventId,
+    this.initialEventName,
+  });
 
   @override
   State<WildfireScreen> createState() => _WildfireScreenState();
 }
 
 class _WildfireScreenState extends State<WildfireScreen> {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  static const String _prefBasemapKey = 'wildfire.basemap';
+  static const String _prefFireViewKey = 'wildfire.fireView';
+  static const String _prefOldHotspotViewKey = 'wildfire.hotspotView';
+  static const String _prefScaleUnitKey = 'wildfire.scaleUnit';
+  static const Set<String> _knownHeatKeys = {
+    'low',
+    'medium',
+    'high',
+    'very_high',
+  };
 
   // Events & selection
   List<WildfireEvent> _events = [];
   WildfireEvent? _selectedEvent;
   FireCluster? _selectedCluster;
+  FireHotspot? _tappedHotspot;
   bool _isLoadingEvents = true;
-  bool _isLoadingLayers = false;
+  bool _isLoadingFiles = false;
+  bool _isLoadingImpacts = false;
+  bool _impactsFailed = false;
+  bool _isLoadingBurnFile = false;
 
-  // History & older updates (Handover v2 Section 5.2 & 5.3)
-  List<WildfireEvent> _historyEvents = [];
-  bool _isLoadingHistory = false;
-  WildfireEvent? _latestEvent;
-
-  // Tabs: 0: Overview, 1: Detected fire clusters, 2: Impacted Locations
+  // Tabs: 0 = Overview, 1 = Impacted Locations
   int _selectedTab = 0;
 
-  // Map state
+  // Map & camera state
   GoogleMapController? _mapController;
   MapType _currentMapType = MapType.hybrid;
-  Set<Polygon> _polygons = {};
-  Set<Marker> _markers = {};
-  LatLng _mapCenter = const LatLng(37.5, -119.9);
-  final double _zoomLevel = 9.0;
-  bool _showMap = true;
-  bool _isMapMaximized = false;
+  bool _isBasemapListOpen = false;
+  bool _isMapKeyOpen = false;
+  bool _isFullScreen = false;
+  bool _useImperialScale = false;
+  double _currentZoom = 11.0;
+  double _cameraLat = 37.5;
+  double _cameraLng = -119.9;
+  bool _pendingFitBounds = false;
 
-  // Parsed GeoJSON data
+  // Layer toggles (reset on open per Section 4, 5 & 19)
+  bool _showFireHotspots = true;
+  WildfireColorKey _colorKey = WildfireColorKey.confidence;
+  WildfirePeriod _period = WildfirePeriod.latestPass;
+  bool _showLocations = false;
+  bool _showAreasAround = false;
+  Set<String> _hiddenHeatLevels = {};
+
+  // Loaded data for active event
   List<FireCluster> _clusters = [];
+  List<FireHotspot> _hotspots = [];
+  String _newestDayYmd = '';
+  String _firstDayYmd = '';
+  GeoTiffRaster? _confidenceRaster;
+  GeoTiffRaster? _burnRaster;
+  Uint8List? _burnFireMask;
+  BytesMapBitmap? _burnOverlayBitmap;
+  ConfidenceGrid? _confidenceGrid;
+  List<ConfidenceEdgeSegment> _confidenceEdges = [];
+  ConfidenceGrid? _allDaysConfidenceGrid;
+  List<ConfidenceEdgeSegment> _allDaysConfidenceEdges = [];
   List<WildfireLocation> _impactedLocations = [];
   List<HexPolygon> _hexPolygons = [];
-  String _locationSearchQuery = '';
+  int _impactedLocCount = 0;
+  int _locCount = 0;
 
-  // Layer toggles
-  bool _showConfidence = true;
-  bool _showHotspots = true;
-  bool _showSeverity = false;
-  bool _showDnbr = false;
-  bool _showImpactHexes = false;
-  bool _showLocationsOnMap = false;
-  bool _isLayersOverlayExpanded = true;
-
-  // Tile overlays for raster layers (dNBR Continuous, Burn Severity)
+  // Google Maps primitives
+  Set<Polygon> _polygons = {};
+  Set<Polyline> _polylines = {};
+  Set<Marker> _markers = {};
   Set<TileOverlay> _tileOverlays = {};
+  Set<GroundOverlay> _groundOverlays = {};
 
-  // Marker icon cache
-  final Map<int, BitmapDescriptor> _markerIconCache = {};
-  BitmapDescriptor? _locationMarkerIcon;
+  // Icon caches
+  final Map<String, BitmapDescriptor> _iconCache = {};
 
   @override
   void initState() {
     super.initState();
-    _loadEvents();
+    _initPrefsAndLoad();
   }
 
   @override
@@ -81,38 +117,137 @@ class _WildfireScreenState extends State<WildfireScreen> {
     super.dispose();
   }
 
+  Future<void> _initPrefsAndLoad() async {
+    await _loadDevicePrefs();
+    await _loadEvents();
+  }
+
+  Future<void> _loadDevicePrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Basemap preference (Section 3.3)
+      final savedBasemap = prefs.getString(_prefBasemapKey);
+      if (savedBasemap != null) {
+        final match = kBasemapOptions.where((o) => o.key == savedBasemap);
+        if (match.isNotEmpty) {
+          _currentMapType = match.first.mapType;
+        }
+      }
+
+      // Scale unit preference (Section 3.4)
+      _useImperialScale = prefs.getString(_prefScaleUnitKey) == 'imperial';
+
+      // Heat settings only from wildfire.fireView (Section 5)
+      String? fireViewRaw = prefs.getString(_prefFireViewKey);
+      if (fireViewRaw == null || fireViewRaw.isEmpty) {
+        fireViewRaw = prefs.getString(_prefOldHotspotViewKey);
+      }
+      if (fireViewRaw != null && fireViewRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(fireViewRaw);
+          if (decoded is Map) {
+            final rawHidden = decoded['hidden'];
+            if (rawHidden is List) {
+              _hiddenHeatLevels = rawHidden
+                  .map((e) => e.toString())
+                  .where((k) => _knownHeatKeys.contains(k))
+                  .toSet();
+            }
+          }
+        } catch (_) {
+          _hiddenHeatLevels = {};
+        }
+      }
+    } catch (e) {
+      debugPrint('Error loading wildfire prefs: $e');
+    }
+  }
+
+  Future<void> _saveBasemapPref(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefBasemapKey, key);
+    } catch (_) {}
+  }
+
+  Future<void> _saveFireViewPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefFireViewKey,
+        jsonEncode({
+          'hidden': _hiddenHeatLevels.toList(),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _saveScaleUnitPref() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefScaleUnitKey,
+        _useImperialScale ? 'imperial' : 'metric',
+      );
+    } catch (_) {}
+  }
+
   Future<void> _loadEvents() async {
     setState(() => _isLoadingEvents = true);
     try {
-      final events = await WildfireService.fetchWildfireEvents();
+      final targetId = widget.initialEventId ?? widget.initialEvent?.id;
+      final targetName =
+          widget.initialEventName ?? widget.initialEvent?.eventName;
+
+      final List<WildfireEvent> loaded =
+          await WildfireService.fetchWildfireEvents();
+
       if (!mounted) return;
 
-      setState(() {
-        _events = events;
-        _isLoadingEvents = false;
-      });
-
-      final targetId = widget.initialEventId ?? widget.initialEvent?.id;
       WildfireEvent? target;
       if (targetId != null && targetId.isNotEmpty) {
-        for (final e in _events) {
-          if (e.id.toLowerCase() == targetId.toLowerCase() ||
-              e.eventName.toLowerCase() == targetId.toLowerCase() ||
-              e.eventName.toLowerCase().contains(targetId.toLowerCase())) {
+        for (final e in loaded) {
+          if (e.id.toLowerCase() == targetId.toLowerCase()) {
+            target = e;
+            break;
+          }
+        }
+        // If not in the list, load via single-event API (Section 2.1)
+        target ??= await WildfireService.fetchSingleEventApi(targetId);
+      }
+
+      if (target == null && targetName != null && targetName.isNotEmpty) {
+        final tLower = targetName.toLowerCase();
+        for (final e in loaded) {
+          if (e.eventName.toLowerCase() == tLower ||
+              e.eventName.toLowerCase().contains(tLower)) {
             target = e;
             break;
           }
         }
       }
+
       target ??= widget.initialEvent;
-      if (target == null && _events.isNotEmpty) {
-        target = _events.first;
+      if (target == null && loaded.isNotEmpty) {
+        target = loaded.first;
       }
+
+      if (target != null && !loaded.any((e) => e.id == target!.id)) {
+        loaded.insert(0, target);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _events = loaded;
+        _isLoadingEvents = false;
+      });
+
       if (target != null) {
-        _selectEvent(target);
+        await _selectEvent(target);
       }
     } catch (e) {
-      debugPrint('Error loading events: $e');
+      debugPrint('Error loading wildfire events: $e');
       if (mounted) setState(() => _isLoadingEvents = false);
     }
   }
@@ -121,133 +256,303 @@ class _WildfireScreenState extends State<WildfireScreen> {
     setState(() {
       _selectedEvent = event;
       _selectedCluster = null;
-      _isLoadingLayers = true;
-      _mapCenter = LatLng(event.centroidLat, event.centroidLng);
+      _tappedHotspot = null;
+      _period = WildfirePeriod.latestPass;
+      _isLoadingFiles = true;
+      _isLoadingImpacts = true;
+      _impactsFailed = false;
+      _isLoadingBurnFile = event.burnSeverityStatus.toLowerCase() == 'ready' &&
+          (event.burnSeverityUrl ?? '').isNotEmpty;
       _clusters = [];
+      _hotspots = [];
+      _newestDayYmd = event.hotspotSummary?.newestDay.isNotEmpty == true
+          ? event.hotspotSummary!.newestDay
+          : event.lastDetectedDate;
+      _firstDayYmd = '';
+      _confidenceRaster = null;
+      _burnRaster = null;
+      _burnFireMask = null;
+      _burnOverlayBitmap = null;
+      _confidenceGrid = null;
+      _confidenceEdges = [];
+      _allDaysConfidenceGrid = null;
+      _allDaysConfidenceEdges = [];
       _impactedLocations = [];
       _hexPolygons = [];
+      _impactedLocCount = event.impactedLocCount;
+      _locCount = event.locCount;
       _polygons = {};
+      _polylines = {};
       _markers = {};
-      _tileOverlays = {}; // clear old tile overlays when switching event
+      _tileOverlays = {};
+      _groundOverlays = {};
+      _pendingFitBounds = true;
+      _cameraLat = event.centroidLat ?? 37.5;
+      _cameraLng = event.centroidLng ?? -119.9;
+      _currentZoom = event.hasCentroid ? 13.0 : 6.0;
     });
 
-    // Check if viewing older update (Handover v2 Section 5.3)
-    if (!event.latestUpdate) {
-      WildfireService.loadLatestForName(event.eventName).then((latest) {
-        if (mounted) setState(() => _latestEvent = latest);
-      });
-    } else {
-      _latestEvent = null;
-    }
+    // Fit map immediately when opening fire (Section 2.2)
+    _fitMapToEvent(event);
 
-    // Load fire updates history (Handover v2 Section 5.2)
-    _loadHistory(event);
+    // Fetch all files & impacts in parallel
+    final perimFuture = (event.firePerimeterUrl ?? '').isNotEmpty
+        ? WildfireService.fetchFirePerimeter(event.firePerimeterUrl!)
+        : Future.value(<FireCluster>[]);
 
-    try {
-      // 1. Fetch fire perimeters GeoJSON
-      if (event.firePerimeterUrl != null &&
-          event.firePerimeterUrl!.isNotEmpty) {
-        final clusters =
-            await WildfireService.fetchFirePerimeter(event.firePerimeterUrl!);
-        _clusters = clusters;
-      }
+    final hotspotsFuture = (event.fireHotspotsUrl ?? '').isNotEmpty
+        ? WildfireService.fetchFireHotspots(event.fireHotspotsUrl!)
+        : Future.value(<FireHotspot>[]);
 
-      // Fallback: If GeoJSON returned no clusters, use clusters[] on the document (Section 5.5)
-      if (_clusters.isEmpty && event.docClusters.isNotEmpty) {
-        final List<FireCluster> docClusts = [];
-        for (int i = 0; i < event.docClusters.length; i++) {
-          final c = event.docClusters[i];
-          final areaKm2 = (c['area_km2'] as num?)?.toDouble() ?? 0.0;
-          final maxConf = (c['max_confidence'] as num?)?.toInt() ?? 9;
-          final confInfo = WildfireService.confidenceLevels[maxConf];
-          docClusts.add(FireCluster(
+    final confFuture = (event.fireConfidenceStatus.toLowerCase() == 'ready' &&
+            (event.fireConfidenceUrl ?? '').isNotEmpty)
+        ? WildfireService.fetchAndDecodeGeoTiff(event.fireConfidenceUrl!)
+        : Future.value(null);
+
+    final burnFuture = (event.burnSeverityStatus.toLowerCase() == 'ready' &&
+            (event.burnSeverityUrl ?? '').isNotEmpty)
+        ? WildfireService.fetchAndDecodeGeoTiff(event.burnSeverityUrl!)
+        : Future.value(null);
+
+    final impactsFuture = WildfireService.fetchWildfireImpactsFull(
+      event.id,
+    );
+
+    final results = await Future.wait([
+      perimFuture,
+      hotspotsFuture,
+      confFuture,
+      burnFuture,
+      impactsFuture,
+    ]);
+
+    if (!mounted || _selectedEvent?.id != event.id) return;
+
+    final clusters = results[0] as List<FireCluster>;
+    final hotspots = results[1] as List<FireHotspot>;
+    final confRaster = results[2] as GeoTiffRaster?;
+    final burnRaster = results[3] as GeoTiffRaster?;
+    final impacts = results[4] as WildfireImpactsResult;
+
+    // Fallback clusters from event document if GeoJSON returned empty
+    List<FireCluster> finalClusters = clusters;
+    if (finalClusters.isEmpty && event.docClusters.isNotEmpty) {
+      finalClusters = [
+        for (int i = 0; i < event.docClusters.length; i++)
+          FireCluster(
             clusterRank: i + 1,
-            areaKm2: areaKm2,
-            areaHa: areaKm2 * 100.0,
-            maxConfidence: maxConf,
-            confidenceLabel: confInfo?.label ?? 'High',
-            maxFrpMw: (c['max_frp_mw'] as num?)?.toDouble() ?? 0.0,
-            firstSeenDate: (c['first_seen_date'] ?? '').toString(),
-            lastSeenDate: (c['last_seen_date'] ?? '').toString(),
-            centroidLat: (c['lat'] as num?)?.toDouble() ?? event.centroidLat,
-            centroidLng: (c['lng'] as num?)?.toDouble() ?? event.centroidLng,
-            polygons: [],
-          ));
+            areaKm2: (event.docClusters[i]['area_km2'] as num?)?.toDouble() ?? 0.0,
+            areaHa: ((event.docClusters[i]['area_km2'] as num?)?.toDouble() ?? 0.0) * 100.0,
+            maxConfidence: (event.docClusters[i]['max_confidence'] as num?)?.toInt(),
+            confidenceLabel: WildfireService
+                    .confidenceLevels[
+                        (event.docClusters[i]['max_confidence'] as num?)?.toInt()]
+                    ?.label ??
+                '—',
+            maxFrpMw: (event.docClusters[i]['max_frp_mw'] as num?)?.toDouble() ?? 0.0,
+            firstSeenDate: (event.docClusters[i]['first_seen_date'] ?? '').toString(),
+            lastSeenDate: (event.docClusters[i]['last_seen_date'] ?? '').toString(),
+            centroidLat: (event.docClusters[i]['lat'] as num?)?.toDouble() ??
+                (event.centroidLat ?? 37.5),
+            centroidLng: (event.docClusters[i]['lng'] as num?)?.toDouble() ??
+                (event.centroidLng ?? -119.9),
+            polygonRings: const [],
+          ),
+      ];
+    }
+
+    final perimeterPolygons = finalClusters
+        .where((c) => c.polygonRings.isNotEmpty)
+        .expand((c) => c.polygonRings)
+        .toList();
+
+    final confGrid = buildConfidenceGrid(
+      raster: confRaster,
+      hotspots: hotspots,
+      perimeterPolygons: perimeterPolygons,
+    );
+    final confEdges = confGrid != null
+        ? traceConfidenceEdges(confGrid)
+        : <ConfidenceEdgeSegment>[];
+
+    // All days outline: unmasked hotspot grid (Section 19.4)
+    final allDaysConfGrid = hotspots.isNotEmpty
+        ? buildConfidenceGrid(
+            raster: null,
+            hotspots: hotspots,
+            perimeterPolygons: const [],
+          )
+        : confGrid;
+    final allDaysConfEdges = allDaysConfGrid != null
+        ? traceConfidenceEdges(allDaysConfGrid)
+        : confEdges;
+
+    // Newest day & earliest first-seen day among hotspots
+    String newestDay = '';
+    String firstDay = '';
+    for (final h in hotspots) {
+      if (h.seenDay.compareTo(newestDay) > 0) newestDay = h.seenDay;
+      final fd = h.firstBurnedDay;
+      if (fd.isNotEmpty && (firstDay.isEmpty || fd.compareTo(firstDay) < 0)) {
+        firstDay = fd;
+      }
+    }
+    if (newestDay.isEmpty) {
+      newestDay = event.hotspotSummary?.newestDay.isNotEmpty == true
+          ? event.hotspotSummary!.newestDay
+          : event.lastDetectedDate;
+    }
+    if (firstDay.isEmpty) {
+      firstDay = event.firstDetectedDate.length >= 10
+          ? event.firstDetectedDate.substring(0, 10)
+          : newestDay;
+    }
+
+    // Sample Burn for every impacted location (Section 13)
+    final sampledLocations = impacts.locations.map((loc) {
+      final res = WildfireService.sampleSite(
+        distanceKm: loc.distanceKm,
+        burnSeverityStatus: event.burnSeverityStatus,
+        postDates: event.burnSeverityPostDates,
+        lat: loc.lat,
+        lng: loc.lng,
+        burnRaster: burnRaster,
+      );
+      return loc.copyWith(burnResult: res);
+    }).toList();
+
+    // Compute 1 km near-fire mask and Burn GroundOverlay PNG in background isolate
+    Uint8List? burnMask;
+    BytesMapBitmap? burnOverlayBitmap;
+    if (burnRaster != null) {
+      final effectivePolys = perimeterPolygons.isNotEmpty
+          ? perimeterPolygons
+          : (hotspots.isNotEmpty
+              ? [
+                  for (final h in hotspots)
+                    [
+                      [
+                        LatLng(h.lat - 0.001684, h.lng - 0.001684),
+                        LatLng(h.lat + 0.001684, h.lng - 0.001684),
+                        LatLng(h.lat + 0.001684, h.lng + 0.001684),
+                        LatLng(h.lat - 0.001684, h.lng + 0.001684),
+                        LatLng(h.lat - 0.001684, h.lng - 0.001684),
+                      ]
+                    ]
+                ]
+              : const <List<List<LatLng>>>[]);
+
+      double? minLat, maxLat, minLng, maxLng;
+      if (hotspots.isNotEmpty) {
+        for (final h in hotspots) {
+          if (minLat == null || h.lat < minLat) minLat = h.lat;
+          if (maxLat == null || h.lat > maxLat) maxLat = h.lat;
+          if (minLng == null || h.lng < minLng) minLng = h.lng;
+          if (maxLng == null || h.lng > maxLng) maxLng = h.lng;
         }
-        _clusters = docClusts;
+        if (minLat != null) {
+          minLat -= 0.003;
+          maxLat = maxLat! + 0.003;
+          minLng = minLng! - 0.003;
+          maxLng = maxLng! + 0.003;
+        }
+      } else if (event.hasBbox) {
+        minLng = event.bbox[0];
+        minLat = event.bbox[1];
+        maxLng = event.bbox[2];
+        maxLat = event.bbox[3];
       }
 
-      if (_clusters.isNotEmpty) {
-        _selectedCluster = _clusters.first;
-      }
-
-      // 2. Fetch impacted locations
-      if (event.uiDataUrl != null && event.uiDataUrl!.isNotEmpty) {
-        final locations =
-            await WildfireService.fetchImpactedLocations(event.uiDataUrl!);
-        _impactedLocations = locations;
-      }
-
-      // 3. Fetch impact hexes
-      if (event.impactHexesUrl != null && event.impactHexesUrl!.isNotEmpty) {
-        final hexes =
-            await WildfireService.fetchImpactHexes(event.impactHexesUrl!);
-        _hexPolygons = hexes;
-      }
-
-      if (!mounted) return;
-
-      // Build visuals
-      await _rebuildMapElements();
-      _fitMapToBounds(event);
-    } catch (e) {
-      debugPrint('Error selecting event: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isLoadingLayers = false);
-      }
-    }
-  }
-
-  Future<void> _loadHistory(WildfireEvent event) async {
-    setState(() => _isLoadingHistory = true);
-    try {
-      final history = await WildfireService.loadFireHistory(event);
-      if (mounted) {
-        setState(() {
-          _historyEvents = history;
-          _isLoadingHistory = false;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error loading fire history: $e');
-      if (mounted) setState(() => _isLoadingHistory = false);
-    }
-  }
-
-  void _fitMapToBounds(WildfireEvent event) {
-    if (_mapController == null) return;
-    try {
-      final bbox = event.bbox;
-      if (bbox.length >= 4) {
-        final west = bbox[0];
-        final south = bbox[1];
-        final east = bbox[2];
-        final north = bbox[3];
-
-        final bounds = LatLngBounds(
-          southwest: LatLng(south, west),
-          northeast: LatLng(north, east),
+      final assets = await compute(
+        _computeBurnAssetsIsolate,
+        _BurnAssetsArgs(
+          raster: burnRaster,
+          perimeterPolygons: effectivePolys,
+          minLat: minLat,
+          maxLat: maxLat,
+          minLng: minLng,
+          maxLng: maxLng,
+        ),
+      );
+      if (!mounted || _selectedEvent?.id != event.id) return;
+      burnMask = assets.mask;
+      if (assets.pngBytes != null && assets.pngBytes!.isNotEmpty) {
+        burnOverlayBitmap = BitmapDescriptor.bytes(
+          assets.pngBytes!,
+          bitmapScaling: MapBitmapScaling.none,
         );
+      }
+    }
+
+    setState(() {
+      _clusters = finalClusters;
+      _hotspots = hotspots;
+      _newestDayYmd = newestDay;
+      _firstDayYmd = firstDay;
+      _confidenceRaster = confRaster;
+      _burnRaster = burnRaster;
+      _burnFireMask = burnMask;
+      _burnOverlayBitmap = burnOverlayBitmap;
+      _confidenceGrid = confGrid;
+      _confidenceEdges = confEdges;
+      _allDaysConfidenceGrid = allDaysConfGrid;
+      _allDaysConfidenceEdges = allDaysConfEdges;
+      _impactedLocations = sampledLocations;
+      _hexPolygons = impacts.hexes;
+      _impactedLocCount = impacts.impactedLocCount;
+      _locCount = impacts.locCount;
+      _impactsFailed = impacts.failed;
+      _isLoadingImpacts = false;
+      _isLoadingBurnFile = false;
+      _isLoadingFiles = false;
+    });
+
+    await _rebuildMapElements();
+  }
+
+  static _BurnAssetsResult _computeBurnAssetsIsolate(_BurnAssetsArgs args) {
+    final mask = args.perimeterPolygons.isNotEmpty
+        ? computeNearFireMask(args.raster, args.perimeterPolygons)
+        : null;
+    final pngBytes = BurnTileProvider.renderGroundOverlayPng(
+      raster: args.raster,
+      fireMask: mask,
+      minLat: args.minLat,
+      maxLat: args.maxLat,
+      minLng: args.minLng,
+      maxLng: args.maxLng,
+    );
+    return _BurnAssetsResult(mask: mask, pngBytes: pngBytes);
+  }
+
+  void _fitMapToEvent(WildfireEvent event) {
+    if (_mapController == null || !_pendingFitBounds) return;
+    try {
+      if (event.hasBbox) {
+        final bounds = LatLngBounds(
+          southwest: LatLng(event.bbox[1], event.bbox[0]),
+          northeast: LatLng(event.bbox[3], event.bbox[2]),
+        );
+        _mapController!
+            .animateCamera(CameraUpdate.newLatLngBounds(bounds, 40))
+            .then((_) async {
+          if (!mounted || _mapController == null) return;
+          final z = await _mapController!.getZoomLevel();
+          // Zoom no closer than 13 (Section 2.2)
+          if (z > 13.0) {
+            await _mapController!.moveCamera(CameraUpdate.zoomTo(13.0));
+          }
+        });
+      } else if (event.hasCentroid) {
         _mapController!.animateCamera(
-          CameraUpdate.newLatLngBounds(bounds, 45),
+          CameraUpdate.newLatLngZoom(
+            LatLng(event.centroidLat!, event.centroidLng!),
+            13.0,
+          ),
         );
       } else {
         _mapController!.animateCamera(
-          CameraUpdate.newLatLngZoom(
-            LatLng(event.centroidLat, event.centroidLng),
-            10.0,
-          ),
+          CameraUpdate.newLatLngZoom(const LatLng(37.5, -119.9), 6.0),
         );
       }
     } catch (e) {
@@ -255,1701 +560,779 @@ class _WildfireScreenState extends State<WildfireScreen> {
     }
   }
 
-  Future<BitmapDescriptor> _getClusterPin(int rank) async {
-    if (_markerIconCache.containsKey(rank)) {
-      return _markerIconCache[rank]!;
+  bool get _zoomedIn {
+    final squareWidth =
+        kViirsSquareDeg * 256.0 * math.pow(2.0, _currentZoom) / 360.0;
+    return squareWidth >= 14.0;
+  }
+
+  double get _metresPerPoint {
+    final latRad = _cameraLat * math.pi / 180.0;
+    return 156543.03392 * math.cos(latRad) / math.pow(2.0, _currentZoom);
+  }
+
+  double get _hotspotRadius {
+    final mpp = _metresPerPoint;
+    if (mpp <= 0 || !mpp.isFinite) return 3.0;
+    return (375.0 / mpp * 0.3).clamp(2.5, 6.0);
+  }
+
+  bool get _hasConfidenceData =>
+      _confidenceRaster != null || _confidenceGrid != null;
+
+  bool get _hasHotspotsData => _hotspots.isNotEmpty;
+
+  bool get _hasBurnData =>
+      _selectedEvent?.burnSeverityStatus.toLowerCase() == 'ready' &&
+      (_isLoadingBurnFile || _burnRaster != null);
+
+  bool get _hasAnyFireData =>
+      _clusters.isNotEmpty || _hasConfidenceData || _hasHotspotsData || _hasBurnData;
+
+  List<List<List<LatLng>>> get _perimeterPolygons => _clusters
+      .where((c) => c.polygonRings.isNotEmpty)
+      .expand((c) => c.polygonRings)
+      .toList();
+
+  ConfidenceGrid? get _activeConfidenceGrid =>
+      (_period == WildfirePeriod.allDays && _allDaysConfidenceGrid != null)
+          ? _allDaysConfidenceGrid
+          : _confidenceGrid;
+
+  List<ConfidenceEdgeSegment> get _activeConfidenceEdges =>
+      (_period == WildfirePeriod.allDays && _allDaysConfidenceEdges.isNotEmpty)
+          ? _allDaysConfidenceEdges
+          : _confidenceEdges;
+
+  String get _latestPassPeriodLine {
+    final newestLabel = WildfireService.dayText(_newestDayYmd);
+    return newestLabel.isNotEmpty ? 'Latest pass · $newestLabel' : 'Latest pass';
+  }
+
+  String get _periodLine {
+    if (_period == WildfirePeriod.latestPass) return _latestPassPeriodLine;
+    final newestLabel = WildfireService.dayText(_newestDayYmd);
+    final firstLabel = WildfireService.dayText(_firstDayYmd);
+    if (firstLabel.isNotEmpty && newestLabel.isNotEmpty) {
+      if (_firstDayYmd != _newestDayYmd && firstLabel != newestLabel) {
+        return 'All days · $firstLabel – $newestLabel';
+      }
+      return 'All days · to $newestLabel';
+    }
+    if (newestLabel.isNotEmpty) {
+      return 'All days · to $newestLabel';
+    }
+    return 'All days';
+  }
+
+  List<FireHotspot> _visibleHotspots() {
+    final cutoffs = _selectedEvent?.hotspotSummary?.levelsMw;
+    return _hotspots.where((h) {
+      if (_colorKey == WildfireColorKey.heat) {
+        final spec = h.levelSpec(cutoffs: cutoffs);
+        if (_hiddenHeatLevels.contains(spec.key)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Set<String> _presentAgeBands() {
+    final set = <String>{};
+    for (final h in _hotspots) {
+      final age = computeAgeDays(h.firstBurnedDay, _newestDayYmd);
+      set.add(ageBandForDays(age).key);
+    }
+    return set;
+  }
+
+  Future<BitmapDescriptor> _getDotIcon({
+    required Color fillColor,
+    required double radiusPt,
+    required Color borderColor,
+    required double borderPt,
+  }) async {
+    final key =
+        'dot_${fillColor.toARGB32()}_${radiusPt.toStringAsFixed(2)}_${borderColor.toARGB32()}_${borderPt.toStringAsFixed(2)}';
+    if (_iconCache.containsKey(key)) return _iconCache[key]!;
+
+    const double scale = 2.0; // crisp retina rendering
+    final double r = radiusPt * scale;
+    final double b = borderPt * scale;
+    final int size = ((r + b) * 2 + 4).ceil();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final center = Offset(size / 2.0, size / 2.0);
+
+    if (fillColor.a > 0) {
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..color = fillColor
+          ..style = PaintingStyle.fill,
+      );
+    }
+    if (b > 0 && borderColor.a > 0) {
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..color = borderColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = b,
+      );
     }
 
-    const int size = 68;
-    final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(pictureRecorder);
+    final img = await recorder.endRecording().toImage(size, size);
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    final desc = BitmapDescriptor.bytes(
+      bytes!.buffer.asUint8List(),
+      imagePixelRatio: scale,
+    );
+    _iconCache[key] = desc;
+    return desc;
+  }
 
-    final Paint shadowPaint = Paint()
-      ..color = Colors.black.withOpacity(0.45)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
+  Future<BitmapDescriptor> _getClusterPin(int rank) async {
+    final key = 'pin_$rank';
+    if (_iconCache.containsKey(key)) return _iconCache[key]!;
 
-    final Paint fillPaint = Paint()
-      ..color = const Color(0xFFE03131)
-      ..style = PaintingStyle.fill;
+    const double scale = 2.0;
+    const double sizePt = 32.0; // 26 pt circle + shadow room
+    final int pxSize = (sizePt * scale).ceil();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final center = Offset(pxSize / 2.0, pxSize / 2.0);
+    const double radius = 13.0 * scale;
 
-    final Paint borderPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5;
+    canvas.drawCircle(
+      center.translate(0, 1.5 * scale),
+      radius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.4)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0),
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = const Color(0xFFE03131)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0 * scale,
+    );
 
-    const double radius = (size - 8) / 2.0;
-    const Offset center = Offset(size / 2.0, size / 2.0);
-
-    // Draw shadow
-    canvas.drawCircle(center.translate(0, 2), radius, shadowPaint);
-    // Draw circle fill & border
-    canvas.drawCircle(center, radius, fillPaint);
-    canvas.drawCircle(center, radius, borderPaint);
-
-    final textPainter = TextPainter(
+    final tp = TextPainter(
       text: TextSpan(
-        text: rank.toString(),
-        style: const TextStyle(
+        text: '$rank',
+        style: TextStyle(
           color: Colors.white,
-          fontSize: 24,
-          fontWeight: FontWeight.w700,
+          fontSize: 13.0 * scale,
+          fontWeight: FontWeight.w600,
         ),
       ),
       textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
+
+    final img = await recorder.endRecording().toImage(pxSize, pxSize);
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    final desc = BitmapDescriptor.bytes(
+      bytes!.buffer.asUint8List(),
+      imagePixelRatio: scale,
     );
-    textPainter.layout();
-    textPainter.paint(
-      canvas,
-      Offset(center.dx - textPainter.width / 2,
-          center.dy - textPainter.height / 2),
-    );
-
-    final ui.Image image =
-        await pictureRecorder.endRecording().toImage(size, size);
-    final ByteData? byteData =
-        await image.toByteData(format: ui.ImageByteFormat.png);
-    final descriptor =
-        BitmapDescriptor.fromBytes(byteData!.buffer.asUint8List());
-
-    _markerIconCache[rank] = descriptor;
-    return descriptor;
-  }
-
-  Future<BitmapDescriptor> _getLocationPin() async {
-    if (_locationMarkerIcon != null) return _locationMarkerIcon!;
-
-    const int size = 48;
-    final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(pictureRecorder);
-
-    final Paint fillPaint = Paint()
-      ..color = const Color(0xFF0288D1)
-      ..style = PaintingStyle.fill;
-    final Paint borderPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-
-    const double radius = (size - 6) / 2.0;
-    const Offset center = Offset(size / 2.0, size / 2.0);
-
-    canvas.drawCircle(center, radius, fillPaint);
-    canvas.drawCircle(center, radius, borderPaint);
-
-    final ui.Image image =
-        await pictureRecorder.endRecording().toImage(size, size);
-    final ByteData? byteData =
-        await image.toByteData(format: ui.ImageByteFormat.png);
-    _locationMarkerIcon =
-        BitmapDescriptor.fromBytes(byteData!.buffer.asUint8List());
-    return _locationMarkerIcon!;
+    _iconCache[key] = desc;
+    return desc;
   }
 
   Future<void> _rebuildMapElements() async {
     final Set<Polygon> newPolygons = {};
+    final Set<Polyline> newPolylines = {};
     final Set<Marker> newMarkers = {};
+    final Set<TileOverlay> newTileOverlays = {};
+    final Set<GroundOverlay> newGroundOverlays = {};
 
-    final bool outlineOnly = _showSeverity || _showDnbr;
+    final event = _selectedEvent;
+    if (event == null) return;
 
-    // 1. Fire Hotspots Layer
-    if (_showHotspots) {
-      for (final cluster in _clusters) {
-        for (int i = 0; i < cluster.polygons.length; i++) {
-          final ring = cluster.polygons[i];
-          final isSelected =
-              _selectedCluster?.clusterRank == cluster.clusterRank;
+    final bool zoomedIn = _zoomedIn;
+    final double baseR = _hotspotRadius;
+    final cutoffs = event.hotspotSummary?.levelsMw;
 
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('cluster_${cluster.clusterRank}_$i'),
-              points: ring,
-              fillColor: outlineOnly
-                  ? Colors.transparent
-                  : (isSelected
-                      ? const Color(0xB3FF4500)
-                      : const Color(0x8CFF4500)),
-              // 55% fill
-              strokeColor: isSelected
-                  ? const Color(0xFFFF8A80)
-                  : WildfireService.hotspotColor,
-              strokeWidth: outlineOnly ? 2 : (isSelected ? 3 : 2),
-              consumeTapEvents: true,
-              onTap: () {
-                setState(() => _selectedCluster = cluster);
-              },
+    if (_showFireHotspots && _hasAnyFireData) {
+      // 1. Always on: Confidence outlines (or plain #FF4500 perimeter if no confidence & no hotspots)
+      final activeEdges = _activeConfidenceEdges;
+      if (activeEdges.isNotEmpty) {
+        for (int i = 0; i < activeEdges.length; i++) {
+          final seg = activeEdges[i];
+          final color = WildfireService.confidenceLevels[seg.level]?.color ??
+              const Color(0xFFFF922B);
+          newPolylines.add(
+            Polyline(
+              polylineId: PolylineId('conf_edge_${_period.name}_$i'),
+              points: [seg.start, seg.end],
+              color: color,
+              width: 2,
+              zIndex: 80 + seg.level,
+              consumeTapEvents: false,
             ),
           );
         }
-
-        // Cluster pin markers
-        if (cluster.centroidLat != 0.0 && cluster.centroidLng != 0.0) {
-          final icon = await _getClusterPin(cluster.clusterRank);
-          newMarkers.add(
-            Marker(
-              markerId: MarkerId('cluster_pin_${cluster.clusterRank}'),
-              position: LatLng(cluster.centroidLat, cluster.centroidLng),
-              icon: icon,
-              anchor: const Offset(0.5, 0.5),
-              infoWindow: InfoWindow(
-                title: 'Fire Cluster #${cluster.clusterRank}',
-                snippet:
-                    'Area: ${WildfireService.formatHa(cluster.areaHa)} • Conf: ${cluster.confidenceLabel} (${cluster.maxConfidence})',
+      } else {
+        // Plain #FF4500 outline below dots (Section 6.1)
+        for (int cIdx = 0; cIdx < _clusters.length; cIdx++) {
+          final cluster = _clusters[cIdx];
+          for (int rIdx = 0; rIdx < cluster.polygons.length; rIdx++) {
+            newPolygons.add(
+              Polygon(
+                polygonId: PolygonId('plain_perim_${cIdx}_$rIdx'),
+                points: cluster.polygons[rIdx],
+                fillColor: Colors.transparent,
+                strokeColor: WildfireService.hotspotColor,
+                strokeWidth: 2,
+                zIndex: 1,
+                consumeTapEvents: false,
               ),
-              onTap: () {
-                setState(() => _selectedCluster = cluster);
-              },
+            );
+          }
+        }
+      }
+
+      // 2. Always on: Cluster pins on top of everything
+      for (final cluster in _clusters) {
+        if (cluster.centroidLat == 0.0 && cluster.centroidLng == 0.0) continue;
+        final icon = await _getClusterPin(cluster.clusterRank);
+        newMarkers.add(
+          Marker(
+            markerId: MarkerId('cluster_pin_${cluster.clusterRank}'),
+            position: LatLng(cluster.centroidLat, cluster.centroidLng),
+            icon: icon,
+            anchor: const Offset(0.5, 0.5),
+            zIndexInt: 100,
+            onTap: () {
+              setState(() {
+                _selectedCluster = cluster;
+                _tappedHotspot = null;
+              });
+            },
+          ),
+        );
+      }
+
+      // 3. Per-key hotspot / raster layers (Section 6.3 - 6.8)
+      final visible = _visibleHotspots();
+
+      if (_colorKey == WildfireColorKey.burn &&
+          _hasBurnData &&
+          _burnRaster != null &&
+          _burnOverlayBitmap != null &&
+          _burnRaster!.south < _burnRaster!.north &&
+          _burnRaster!.west < _burnRaster!.east) {
+        final rasterHash =
+            identityHashCode(_burnRaster) ^ identityHashCode(_burnFireMask);
+        newGroundOverlays.add(
+          GroundOverlay.fromBounds(
+            groundOverlayId: GroundOverlayId('burn_${event.id}_$rasterHash'),
+            image: _burnOverlayBitmap!,
+            bounds: LatLngBounds(
+              southwest: LatLng(_burnRaster!.south, _burnRaster!.west),
+              northeast: LatLng(_burnRaster!.north, _burnRaster!.east),
+            ),
+            transparency: 0.0, // Alpha baked into PNG (191 = 75%, 58 = 23% >1km)
+            zIndex: 1,
+            clickable: false,
+          ),
+        );
+      }
+
+      if (_colorKey == WildfireColorKey.heat && !zoomedIn && visible.isNotEmpty) {
+        // Zoomed-out Heat map (Section 6.6 & 19.5): Latest pass uses newestDay only
+        final heatMapHotspots = _period == WildfirePeriod.latestPass
+            ? visible.where((h) => h.newestDay).toList()
+            : visible;
+        if (heatMapHotspots.isNotEmpty) {
+          newTileOverlays.add(
+            TileOverlay(
+              tileOverlayId: TileOverlayId(
+                'heat_${event.id}_${_hiddenHeatLevels.join(",")}_${_period.name}_${heatMapHotspots.length}',
+              ),
+              tileProvider: HeatTileProvider(
+                hotspots: heatMapHotspots,
+                cutoffs: cutoffs,
+              ),
+              zIndex: 2,
             ),
           );
+        }
+      } else {
+        for (int i = 0; i < visible.length; i++) {
+          final h = visible[i];
+          final spec = h.levelSpec(cutoffs: cutoffs);
+          final bool fullStrength =
+              _period == WildfirePeriod.allDays || h.newestDay;
+
+          if (_colorKey == WildfireColorKey.confidence ||
+              _colorKey == WildfireColorKey.burn) {
+            // Heat-colour dot (Section 6.4 & 19.5)
+            final radius = (zoomedIn ? 4.0 : math.max(2.5, 0.8 * baseR)) +
+                spec.dotSizeExtra;
+            final dotIcon = await _getDotIcon(
+              fillColor:
+                  spec.color.withValues(alpha: fullStrength ? 1.0 : 0.35),
+              radiusPt: radius,
+              borderColor:
+                  Colors.white.withValues(alpha: fullStrength ? 0.90 : 0.35),
+              borderPt: 1.2,
+            );
+            newMarkers.add(
+              Marker(
+                markerId: MarkerId('hs_dot_$i'),
+                position: LatLng(h.lat, h.lng),
+                icon: dotIcon,
+                anchor: const Offset(0.5, 0.5),
+                zIndexInt: (fullStrength ? 10 : 5) + spec.index,
+                onTap: () => _openHotspotCard(h),
+              ),
+            );
+
+            // Clear 375m square under each dot when zoomed in (Section 6.4)
+            if (zoomedIn) {
+              newPolygons.add(
+                Polygon(
+                  polygonId: PolygonId('hs_clear_sq_$i'),
+                  points: _squarePoints(h.lat, h.lng),
+                  fillColor: const Color(0x03000000), // ~1% fill to catch taps
+                  strokeColor: Colors.transparent,
+                  strokeWidth: 0,
+                  zIndex: 4,
+                  consumeTapEvents: true,
+                  onTap: () => _openHotspotCard(h),
+                ),
+              );
+            }
+          } else if (_colorKey == WildfireColorKey.heat && zoomedIn) {
+            // Heat zoomed in: filled squares + white centre dot (Section 6.5 & 19.5)
+            newPolygons.add(
+              Polygon(
+                polygonId: PolygonId('hs_heat_sq_$i'),
+                points: _squarePoints(h.lat, h.lng),
+                fillColor:
+                    spec.color.withValues(alpha: fullStrength ? 0.78 : 0.32),
+                strokeColor:
+                    Colors.white.withValues(alpha: fullStrength ? 0.55 : 0.25),
+                strokeWidth: 1,
+                zIndex: (fullStrength ? 10 : 1) + spec.index,
+                consumeTapEvents: true,
+                onTap: () => _openHotspotCard(h),
+              ),
+            );
+
+            final centreIcon = await _getDotIcon(
+              fillColor:
+                  Colors.white.withValues(alpha: fullStrength ? 1.0 : 0.60),
+              radiusPt: 3.0,
+              borderColor:
+                  Colors.black.withValues(alpha: fullStrength ? 0.45 : 0.27),
+              borderPt: 1.0,
+            );
+            newMarkers.add(
+              Marker(
+                markerId: MarkerId('hs_heat_dot_$i'),
+                position: LatLng(h.lat, h.lng),
+                icon: centreIcon,
+                anchor: const Offset(0.5, 0.5),
+                zIndexInt: (fullStrength ? 30 : 20) + spec.index,
+                onTap: () => _openHotspotCard(h),
+              ),
+            );
+          } else if (_colorKey == WildfireColorKey.spread) {
+            final ageDays = computeAgeDays(h.firstBurnedDay, _newestDayYmd);
+            final band = ageBandForDays(ageDays);
+
+            if (!zoomedIn) {
+              // Spread zoomed out: age-band dots (Section 6.7 & 19.5)
+              final radius = baseR + 0.5 * spec.index;
+              final dotIcon = await _getDotIcon(
+                fillColor:
+                    band.color.withValues(alpha: fullStrength ? 1.0 : 0.35),
+                radiusPt: radius,
+                borderColor:
+                    Colors.white.withValues(alpha: fullStrength ? 0.85 : 0.35),
+                borderPt: 1.2,
+              );
+              newMarkers.add(
+                Marker(
+                  markerId: MarkerId('hs_spread_dot_$i'),
+                  position: LatLng(h.lat, h.lng),
+                  icon: dotIcon,
+                  anchor: const Offset(0.5, 0.5),
+                  zIndexInt: (fullStrength ? 30 : 5) +
+                      band.orderIndex * 4 +
+                      spec.index,
+                  onTap: () => _openHotspotCard(h),
+                ),
+              );
+            } else {
+              // Spread zoomed in: filled age-band squares + white centre dot (Section 6.5 & 19.5)
+              newPolygons.add(
+                Polygon(
+                  polygonId: PolygonId('hs_spread_sq_$i'),
+                  points: _squarePoints(h.lat, h.lng),
+                  fillColor:
+                      band.color.withValues(alpha: fullStrength ? 0.78 : 0.32),
+                  strokeColor:
+                      Colors.white.withValues(alpha: fullStrength ? 0.55 : 0.25),
+                  strokeWidth: 1,
+                  zIndex: (fullStrength ? 25 : 1) +
+                      band.orderIndex * 4 +
+                      spec.index,
+                  consumeTapEvents: true,
+                  onTap: () => _openHotspotCard(h),
+                ),
+              );
+
+              final centreIcon = await _getDotIcon(
+                fillColor:
+                    Colors.white.withValues(alpha: fullStrength ? 1.0 : 0.60),
+                radiusPt: 3.0,
+                borderColor:
+                    Colors.black.withValues(alpha: fullStrength ? 0.45 : 0.27),
+                borderPt: 1.0,
+              );
+              newMarkers.add(
+                Marker(
+                  markerId: MarkerId('hs_spread_centre_$i'),
+                  position: LatLng(h.lat, h.lng),
+                  icon: centreIcon,
+                  anchor: const Offset(0.5, 0.5),
+                  zIndexInt: (fullStrength ? 60 : 40) +
+                      band.orderIndex * 4 +
+                      spec.index,
+                  onTap: () => _openHotspotCard(h),
+                ),
+              );
+            }
+          }
         }
       }
     }
 
-    // 2. Impact Hexagons (when enabled or on Tab 2)
-    if (_showImpactHexes || _selectedTab == 2) {
+    // 4. Areas around them (impact_hexes, Section 11)
+    if (_showAreasAround && _hexPolygons.isNotEmpty) {
       for (int i = 0; i < _hexPolygons.length; i++) {
         final hex = _hexPolygons[i];
+        final c = WildfireService.getImpactColor(hex.impactLevel);
         newPolygons.add(
           Polygon(
-            polygonId: PolygonId('hex_$i'),
+            polygonId: PolygonId('impact_hex_$i'),
             points: hex.points,
-            fillColor: const Color(0x2600BCD4),
-            strokeColor: const Color(0xFF00E5FF),
-            strokeWidth: 1,
-          ),
-        );
-      }
-    }
-
-    // 3. Impacted Locations markers
-    if (_showLocationsOnMap || _selectedTab == 2) {
-      final locIcon = await _getLocationPin();
-      for (final loc in _impactedLocations) {
-        if (loc.lat != 0.0 && loc.lng != 0.0) {
-          newMarkers.add(
-            Marker(
-              markerId: MarkerId('loc_${loc.locationId}'),
-              position: LatLng(loc.lat, loc.lng),
-              icon: locIcon,
-              anchor: const Offset(0.5, 0.5),
-              infoWindow: InfoWindow(
-                title: loc.locationName,
-                snippet:
-                    'Distance: ${loc.distanceKm.toStringAsFixed(1)} km • Impact: ${loc.impactLevel}',
-              ),
-            ),
-          );
-        }
-      }
-    }
-
-    // 4. dNBR Continuous Raster Layer (matching web Sentinel-2 dNBR visualization)
-    if (_showDnbr) {
-      final bbox = _selectedEvent?.bbox ?? [];
-      if (bbox.length == 4) {
-        // Handover doc Section 5.9: "dNBR is drawn for the whole raster (fire + 5 km)"
-        // 5 km is approx ~0.045 degrees
-        final double west = bbox[0] - 0.045;
-        final double south = bbox[1] - 0.045;
-        final double east = bbox[2] + 0.045;
-        final double north = bbox[3] + 0.045;
-
-        newPolygons.add(
-          Polygon(
-            polygonId: const PolygonId('dnbr_raster_background'),
-            points: [
-              LatLng(north, west),
-              LatLng(north, east),
-              LatLng(south, east),
-              LatLng(south, west),
-            ],
-            // Semi-transparent olive/green representing unburned / enhanced regrowth (< 0.1)
-            fillColor: const Color(0x6643A047),
-            strokeColor: const Color(0x802E7D32),
-            strokeWidth: 1,
-            zIndex: 0,
-          ),
-        );
-      }
-
-      // Continuous gradient zones around each cluster matching Sentinel-2 dNBR index
-      for (final cluster in _clusters) {
-        if (cluster.centroidLat != 0.0 && cluster.centroidLng != 0.0) {
-          final lat = cluster.centroidLat;
-          final lng = cluster.centroidLng;
-          final double baseRadius = (cluster.areaKm2 > 0
-                  ? (cluster.areaKm2 * 0.007)
-                  : 0.015)
-              .clamp(0.012, 0.045);
-
-          // Low severity (0.10 - 0.27 dNBR) - lime/yellow-green
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('dnbr_zone_low_${cluster.clusterRank}'),
-              points: _createCirclePoints(lat, lng, baseRadius * 1.8),
-              fillColor: const Color(0x668BC34A),
-              strokeColor: Colors.transparent,
-              strokeWidth: 0,
-              zIndex: 1,
-            ),
-          );
-
-          // Moderate-low severity (0.27 - 0.44 dNBR) - yellow/amber
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('dnbr_zone_mod_${cluster.clusterRank}'),
-              points: _createCirclePoints(lat, lng, baseRadius * 1.25),
-              fillColor: const Color(0x80FFB300),
-              strokeColor: Colors.transparent,
-              strokeWidth: 0,
-              zIndex: 2,
-            ),
-          );
-
-          // Moderate-high severity (0.44 - 0.66 dNBR) - orange-red
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('dnbr_zone_high_${cluster.clusterRank}'),
-              points: _createCirclePoints(lat, lng, baseRadius * 0.75),
-              fillColor: const Color(0x99F4511E),
-              strokeColor: Colors.transparent,
-              strokeWidth: 0,
-              zIndex: 3,
-            ),
-          );
-
-          // High severity core (> 0.66 dNBR) - dark red
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('dnbr_zone_extreme_${cluster.clusterRank}'),
-              points: _createCirclePoints(lat, lng, baseRadius * 0.4),
-              fillColor: const Color(0xB3B71C1C),
-              strokeColor: Colors.transparent,
-              strokeWidth: 0,
-              zIndex: 4,
-            ),
-          );
-        }
-      }
-    } else if (_showSeverity) {
-      // Sentinel-2 classified severity zones
-      for (final cluster in _clusters) {
-        if (cluster.centroidLat != 0.0 && cluster.centroidLng != 0.0) {
-          final lat = cluster.centroidLat;
-          final lng = cluster.centroidLng;
-          final double baseRadius = (cluster.areaKm2 > 0
-                  ? (cluster.areaKm2 * 0.006)
-                  : 0.015)
-              .clamp(0.01, 0.04);
-
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('sev_zone_mod_${cluster.clusterRank}'),
-              points: _createCirclePoints(lat, lng, baseRadius * 1.3),
-              fillColor: const Color(0x80FFA000),
-              strokeColor: Colors.transparent,
-              strokeWidth: 0,
-              zIndex: 1,
-            ),
-          );
-
-          newPolygons.add(
-            Polygon(
-              polygonId: PolygonId('sev_zone_high_${cluster.clusterRank}'),
-              points: _createCirclePoints(lat, lng, baseRadius * 0.65),
-              fillColor: const Color(0xA6D32F2F),
-              strokeColor: Colors.transparent,
-              strokeWidth: 0,
-              zIndex: 2,
-            ),
-          );
-        }
-      }
-    }
-
-    if (mounted) {
-      setState(() {
-        _polygons = newPolygons;
-        _markers = newMarkers;
-      });
-    }
-    // Rebuild tile overlays whenever map elements are refreshed
-    _rebuildTileOverlays();
-  }
-
-  /// Build TileOverlay for dNBR Continuous or Burn Severity raster layer.
-  /// The burnSeverityUrl from Firestore is an XYZ tile URL pattern like:
-  ///   https://earthengine.googleapis.com/v1/.../{z}/{x}/{y}
-  /// CustomTileProvider1 handles both {z}/{x}/{y} and z/x/y patterns.
-  void _rebuildTileOverlays() {
-    final Set<TileOverlay> overlays = {};
-    final event = _selectedEvent;
-
-    if (event == null) {
-      if (mounted) setState(() => _tileOverlays = overlays);
-      return;
-    }
-
-    // dNBR Continuous layer (Section 5.9 — burn severity GeoTIFF tiles)
-    if (_showDnbr &&
-        (event.burnSeverityStatus == 'ready' ||
-            (event.burnSeverityUrl != null &&
-                event.burnSeverityUrl!.isNotEmpty))) {
-      final tileUrl = event.burnSeverityUrl;
-      if (tileUrl != null &&
-          tileUrl.isNotEmpty &&
-          !tileUrl.toLowerCase().endsWith('.tif')) {
-        overlays.add(
-          TileOverlay(
-            tileOverlayId: const TileOverlayId('dnbr_continuous'),
-            tileProvider: CustomTileProvider1(baseUrl: tileUrl),
-            transparency: 0.0,
+            fillColor: c.withValues(alpha: 0.20),
+            strokeColor: c,
+            strokeWidth: 2,
             zIndex: 2,
           ),
         );
       }
     }
 
-    // Burn Severity (Sentinel-2 classified) — uses same burnSeverityUrl
-    if (_showSeverity &&
-        (event.burnSeverityStatus == 'ready' ||
-            (event.burnSeverityUrl != null &&
-                event.burnSeverityUrl!.isNotEmpty))) {
-      final tileUrl = event.burnSeverityUrl;
-      if (tileUrl != null &&
-          tileUrl.isNotEmpty &&
-          !tileUrl.toLowerCase().endsWith('.tif')) {
-        overlays.add(
-          TileOverlay(
-            tileOverlayId: const TileOverlayId('burn_severity'),
-            tileProvider: CustomTileProvider1(baseUrl: tileUrl),
-            transparency: 0.15,
-            zIndex: 1,
+    // 5. Locations (Section 11)
+    if (_showLocations && _impactedLocations.isNotEmpty) {
+      for (final loc in _impactedLocations) {
+        if (loc.lat == 0.0 && loc.lng == 0.0) continue;
+        final c = WildfireService.getImpactColor(loc.impactLevel);
+        final rank = WildfireService.getImpactRank(loc.impactLevel);
+        final icon = await _getDotIcon(
+          fillColor: c,
+          radiusPt: 6.0,
+          borderColor: Colors.white,
+          borderPt: 1.5,
+        );
+        newMarkers.add(
+          Marker(
+            markerId: MarkerId('site_${loc.locationId}'),
+            position: LatLng(loc.lat, loc.lng),
+            icon: icon,
+            anchor: const Offset(0.5, 0.5),
+            zIndexInt: 50 - rank, // worse impact on top
+            infoWindow: InfoWindow(
+              title: loc.locationName,
+              snippet: 'Impact: ${WildfireService.getImpactLabel(loc.impactLevel)}',
+            ),
           ),
         );
       }
     }
 
-    if (mounted) setState(() => _tileOverlays = overlays);
+    if (!mounted) return;
+    setState(() {
+      _polygons = newPolygons;
+      _polylines = newPolylines;
+      _markers = newMarkers;
+      _tileOverlays = newTileOverlays;
+      _groundOverlays = newGroundOverlays;
+    });
   }
 
-  void _zoomToCluster(FireCluster cluster) {
-    setState(() => _selectedCluster = cluster);
-    if (_mapController != null &&
-        cluster.centroidLat != 0.0 &&
-        cluster.centroidLng != 0.0) {
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(cluster.centroidLat, cluster.centroidLng),
-          12.5,
-        ),
-      );
-    }
+  List<LatLng> _squarePoints(double lat, double lng) {
+    const double half = kViirsSquareDeg / 2.0;
+    return [
+      LatLng(lat + half, lng - half),
+      LatLng(lat + half, lng + half),
+      LatLng(lat - half, lng + half),
+      LatLng(lat - half, lng - half),
+    ];
   }
 
-  void _zoomToLocation(WildfireLocation loc) {
-    if (_mapController != null && loc.lat != 0.0 && loc.lng != 0.0) {
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(loc.lat, loc.lng),
-          13.0,
-        ),
-      );
-    }
+  void _openHotspotCard(FireHotspot hotspot) {
+    setState(() {
+      _tappedHotspot = hotspot;
+    });
   }
 
-  void _openHighResViewer(String? url) {
-    if (url == null || url.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'High-Res Satellite Viewer is generating for this update. Available after next run.',
-          ),
-          backgroundColor: Color(0xFF333333),
-        ),
-      );
-      return;
+  void _showHottestOnMap() {
+    FireHotspot? targetHotspot;
+    if (_hotspots.isNotEmpty) {
+      if (_period == WildfirePeriod.latestPass) {
+        final newest = _hotspots.where((h) => h.newestDay).toList();
+        if (newest.isNotEmpty) {
+          targetHotspot = newest.first;
+          for (final h in newest) {
+            if (h.frpMw > targetHotspot!.frpMw) targetHotspot = h;
+          }
+        }
+      } else {
+        targetHotspot = _hotspots.first;
+        double bestMw = targetHotspot.peakFrpMw > 0
+            ? targetHotspot.peakFrpMw
+            : targetHotspot.frpMw;
+        for (final h in _hotspots) {
+          final mw = h.peakFrpMw > 0 ? h.peakFrpMw : h.frpMw;
+          if (mw > bestMw) {
+            bestMw = mw;
+            targetHotspot = h;
+          }
+        }
+      }
     }
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.black,
-      builder: (ctx) {
-        return SizedBox(
-          height: MediaQuery.of(context).size.height * 0.90,
-          child: Column(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                color: const Color(0xFF1E2024),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.satellite_alt_rounded,
-                            color: Color(0xFF38B6FF), size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'High-Res Satellite Viewer',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white70),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: WebViewWidget(
-                  controller: WebViewController()
-                    ..setJavaScriptMode(JavaScriptMode.unrestricted)
-                    ..loadRequest(Uri.parse(url)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    final summaryHottest = _selectedEvent?.hotspotSummary?.hottest;
+    if (targetHotspot == null && summaryHottest == null) return;
+
+    // 1. Tick Fire hotspots if off
+    if (!_showFireHotspots) {
+      _showFireHotspots = true;
+    }
+
+    // 2. Find dot nearest target point
+    FireHotspot? nearest = targetHotspot;
+    if (nearest == null && summaryHottest != null) {
+      double bestDistSq = double.infinity;
+      for (final h in _hotspots) {
+        final dLat = h.lat - summaryHottest.lat;
+        final dLng = h.lng - summaryHottest.lng;
+        final dSq = dLat * dLat + dLng * dLng;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          nearest = h;
+        }
+      }
+    }
+
+    final targetLat = nearest?.lat ?? summaryHottest!.lat;
+    final targetLng = nearest?.lng ?? summaryHottest!.lng;
+    final targetZoom = math.max(_currentZoom, 14.0);
+
+    // 5. Cancel any pending fit-the-whole-fire zoom
+    _pendingFitBounds = false;
+
+    setState(() {
+      _currentZoom = targetZoom;
+      _cameraLat = targetLat;
+      _cameraLng = targetLng;
+      if (nearest != null) {
+        _tappedHotspot = nearest;
+      }
+    });
+
+    _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(LatLng(targetLat, targetLng), targetZoom),
     );
+    _rebuildMapElements();
+  }
+
+  void _zoomToLocationRow(WildfireLocation loc) {
+    _pendingFitBounds = false;
+    setState(() {
+      if (!_showLocations && _impactedLocations.isNotEmpty) {
+        _showLocations = true;
+      }
+      _cameraLat = loc.lat;
+      _cameraLng = loc.lng;
+      _currentZoom = 12.0;
+    });
+    _rebuildMapElements();
+    if (_mapController != null && (loc.lat != 0.0 || loc.lng != 0.0)) {
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(loc.lat, loc.lng), 12.0),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final String appBarTitle = _selectedEvent?.eventName.isNotEmpty == true
-        ? _selectedEvent!.eventName
-        : 'Wildfire Monitoring';
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: const CustomDrawer(),
-      backgroundColor: const Color(0xFF121316),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1E2024),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              appBarTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (_selectedEvent != null) ...[
+    final event = _selectedEvent;
+    final String titleName = event?.displayName ?? 'Wildfire';
+    final String liveText = WildfireService.formatLiveTimestamp(
+      event?.lastUpdateDate,
+    );
+
+    return PopScope(
+      canPop: !_isMapKeyOpen && !_isBasemapListOpen && !_isFullScreen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_isBasemapListOpen) {
+          setState(() => _isBasemapListOpen = false);
+        } else if (_isMapKeyOpen) {
+          setState(() => _isMapKeyOpen = false);
+        } else if (_isFullScreen) {
+          setState(() => _isFullScreen = false);
+        }
+      },
+      child: Scaffold(
+        drawer: const CustomDrawer(),
+        backgroundColor: const Color(0xFF121316),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF1E2024),
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Row(
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(
-                      color: _selectedEvent!.fireStatus.toLowerCase() ==
-                              'active'
-                          ? const Color(0xFFD32F2F).withOpacity(0.25)
-                          : Colors.grey.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(3),
-                      border: Border.all(
-                        color: _selectedEvent!.fireStatus.toLowerCase() ==
-                                'active'
-                            ? const Color(0xFFFF5252)
-                            : Colors.white38,
-                        width: 0.7,
-                      ),
-                    ),
-                    child: Text(
-                      'LIVE',
-                      style: TextStyle(
-                        color: _selectedEvent!.fireStatus.toLowerCase() ==
-                                'active'
-                            ? const Color(0xFFFF8A80)
-                            : Colors.white54,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
                   Expanded(
                     child: Text(
-                      WildfireService.formatLiveTimestamp(
-                          _selectedEvent!.lastUpdateDate),
+                      titleName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            tooltip: 'Refresh Wildfire Data',
-            onPressed: _loadEvents,
-          ),
-          if (_selectedEvent?.viewerUrl != null)
-            IconButton(
-              icon: const Icon(Icons.satellite_alt_rounded,
-                  color: Color(0xFF38B6FF)),
-              tooltip: 'High-Res Satellite Viewer',
-              onPressed: () => _openHighResViewer(_selectedEvent?.viewerUrl),
-            ),
-        ],
-      ),
-      body: _isLoadingEvents
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF38B6FF)),
-            )
-          : Column(
-              children: [
-                _buildEventSelectorHeader(),
-                if (_selectedEvent != null && !_selectedEvent!.latestUpdate)
-                  _buildOlderUpdateBanner(),
-                _buildLiveStatusBar(),
-                _buildMapControlHeaderBar(),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (_isMapMaximized && _showMap) {
-                        // ── MAXIMIZED MODE: map fills all available height ──
-                        return Stack(
-                          children: [
-                            SizedBox(
-                              width: constraints.maxWidth,
-                              height: constraints.maxHeight,
-                              child: GoogleMap(
-                                mapType: _currentMapType,
-                                initialCameraPosition: CameraPosition(
-                                  target: _mapCenter,
-                                  zoom: _zoomLevel,
-                                ),
-                                polygons: _polygons,
-                                markers: _markers,
-                                tileOverlays: _tileOverlays,
-                                onMapCreated: (ctrl) {
-                                  _mapController = ctrl;
-                                  if (_selectedEvent != null) {
-                                    _fitMapToBounds(_selectedEvent!);
-                                  }
-                                },
-                                myLocationButtonEnabled: false,
-                                zoomControlsEnabled: false,
-                              ),
-                            ),
-                            if (_isLoadingLayers)
-                              Container(
-                                color: Colors.black45,
-                                child: const Center(
-                                  child: CircularProgressIndicator(
-                                    color: Color(0xFF38B6FF),
-                                    strokeWidth: 2.5,
-                                  ),
-                                ),
-                              ),
-                            _buildMapControlsOverlay(),
-                            // dNBR / Burn Severity legend (bottom-left, matching web)
-                            if (_showDnbr || _showSeverity)
-                              _buildDnbrLegendOverlay(),
-                          ],
-                        );
-                      }
-
-                      // ── NORMAL MODE ──
-                      return Column(
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOut,
-                            height: _showMap ? 280.0 : 0.0,
-                            child: ClipRect(
-                              child: Offstage(
-                                offstage: !_showMap,
-                                child: Stack(
-                                  children: [
-                                    GoogleMap(
-                                      mapType: _currentMapType,
-                                      initialCameraPosition: CameraPosition(
-                                        target: _mapCenter,
-                                        zoom: _zoomLevel,
-                                      ),
-                                      polygons: _polygons,
-                                      markers: _markers,
-                                      tileOverlays: _tileOverlays,
-                                      onMapCreated: (ctrl) {
-                                        _mapController = ctrl;
-                                        if (_selectedEvent != null) {
-                                          _fitMapToBounds(_selectedEvent!);
-                                        }
-                                      },
-                                      myLocationButtonEnabled: false,
-                                      zoomControlsEnabled: false,
-                                    ),
-                                    if (_isLoadingLayers)
-                                      Container(
-                                        color: Colors.black45,
-                                        child: const Center(
-                                          child: CircularProgressIndicator(
-                                            color: Color(0xFF38B6FF),
-                                            strokeWidth: 2.5,
-                                          ),
-                                        ),
-                                      ),
-                                    _buildMapControlsOverlay(),
-                                    // dNBR / Burn Severity legend (bottom-left, matching web)
-                                    if (_showDnbr || _showSeverity)
-                                      _buildDnbrLegendOverlay(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          _buildLayersAndLegendBar(),
-                          _buildWildfireTabBar(),
-                          Expanded(
-                            child: _selectedTab == 0
-                                ? _buildOverviewTab()
-                                : _selectedTab == 1
-                                    ? _buildDetectedClustersTab()
-                                    : _buildImpactedLocationsTab(),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
-
-  // ─── Event Selector Header ───
-  Widget _buildEventSelectorHeader() {
-    return Container(
-      color: const Color(0xFF1E2024),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.local_fire_department_rounded,
-            color: Color(0xFFFF5722),
-            size: 22,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final Map<String, WildfireEvent> uniqueMap = {};
-                for (final e in _events) {
-                  if (!uniqueMap.containsKey(e.id)) {
-                    uniqueMap[e.id] = e;
-                  }
-                }
-                final itemsList = uniqueMap.values.toList();
-                final currentSelectedId = _selectedEvent?.id;
-                final validSelectedId =
-                    itemsList.any((e) => e.id == currentSelectedId)
-                        ? currentSelectedId
-                        : (itemsList.isNotEmpty ? itemsList.first.id : null);
-
-                return DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: validSelectedId,
-                    isExpanded: true,
-                    dropdownColor: const Color(0xFF25282E),
-                    icon: const Icon(Icons.arrow_drop_down,
-                        color: Colors.white70),
-                    selectedItemBuilder: (context) {
-                      return itemsList.map((e) {
-                        return Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            e.eventName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        );
-                      }).toList();
-                    },
-                    items: itemsList.map((e) {
-                      final isSel = e.id == validSelectedId;
-                      return DropdownMenuItem<String>(
-                        value: e.id,
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: e.fireStatus == 'active'
-                                    ? const Color(0xFFFF5252)
-                                    : Colors.grey,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                e.eventName,
-                                style: TextStyle(
-                                  color: isSel
-                                      ? const Color(0xFF38B6FF)
-                                      : Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: isSel
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${e.activeAreaKm2 > 0 ? (e.activeAreaKm2 * 100).toStringAsFixed(0) : "0"} ha',
-                              style: const TextStyle(
-                                color: Colors.white54,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (newId) {
-                      if (newId != null) {
-                        final matched = itemsList.firstWhere(
-                          (e) => e.id == newId,
-                          orElse: () => _selectedEvent!,
-                        );
-                        _selectEvent(matched);
-                      }
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Older Update Banner (Handover v2 Section 5.3) ───
-  Widget _buildOlderUpdateBanner() {
-    final event = _selectedEvent;
-    if (event == null || event.latestUpdate) return const SizedBox.shrink();
-
-    final updateNum = event.updateNumber != null
-        ? 'update ${event.updateNumber}'
-        : 'an earlier update';
-    final dateStr = event.dataSourceDate?.isNotEmpty == true
-        ? ' (satellite data to ${event.dataSourceDate})'
-        : (event.lastDetectedDate.isNotEmpty
-            ? ' (${event.lastDetectedDate})'
-            : '');
-
-    return Container(
-      width: double.infinity,
-      color: const Color(0xFF3E2723),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: Row(
-        children: [
-          const Icon(Icons.history_rounded, color: Color(0xFFFFB74D), size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'You are viewing $updateNum$dateStr.',
-              style: const TextStyle(color: Colors.white, fontSize: 12),
-            ),
-          ),
-          if (_latestEvent != null)
-            TextButton(
-              onPressed: () => _selectEvent(_latestEvent!),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'View latest',
-                    style: TextStyle(
-                      color: Color(0xFF64B5F6),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                  Icon(Icons.arrow_forward_rounded,
-                      color: Color(0xFF64B5F6), size: 14),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ─── LIVE Status Bar ───
-  Widget _buildLiveStatusBar() {
-    final event = _selectedEvent;
-    if (event == null) return const SizedBox.shrink();
-
-    final liveLabel = WildfireService.formatLiveTimestamp(event.lastUpdateDate);
-    final isActive = event.fireStatus.toLowerCase() == 'active';
-
-    return Container(
-      color: const Color(0xFF181A1E),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: isActive
-                  ? const Color(0xFFD32F2F).withOpacity(0.2)
-                  : Colors.grey.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: isActive ? const Color(0xFFFF5252) : Colors.white38,
-                width: 0.8,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isActive ? const Color(0xFFFF1744) : Colors.grey,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  isActive ? 'ACTIVE' : 'INACTIVE',
-                  style: TextStyle(
-                    color: isActive ? const Color(0xFFFF8A80) : Colors.white60,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              liveLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          if (event.lastDetectedDate.isNotEmpty)
-            Text(
-              'Obs: ${event.lastDetectedDate}',
-              style: const TextStyle(
-                color: Colors.white38,
-                fontSize: 10,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Map Controls Overlay ───
-  // ─── Map Control Header Bar (Hide/Show & Maximize/Minimize) ───
-  Widget _buildMapControlHeaderBar() {
-    return Container(
-      color: const Color(0xFF141619),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Icon(
-                _showMap ? Icons.map_rounded : Icons.map_outlined,
-                color: const Color(0xFF38B6FF),
-                size: 16,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                _showMap
-                    ? (_isMapMaximized
-                        ? 'Satellite Map (Maximized)'
-                        : 'Satellite Map View')
-                    : 'Map Hidden',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              // Hide / Show Map toggle
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    _showMap = !_showMap;
-                    if (_showMap && _selectedEvent != null) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        _fitMapToBounds(_selectedEvent!);
-                      });
-                    }
-                  });
-                },
-                borderRadius: BorderRadius.circular(4),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _showMap
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: const Color(0xFF38B6FF),
-                        size: 13,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _showMap ? 'Hide Map' : 'Show Map',
-                        style: const TextStyle(
-                          color: Color(0xFF38B6FF),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_showMap) ...[
-                const SizedBox(width: 8),
-                // Maximize / Minimize toggle
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _isMapMaximized = !_isMapMaximized;
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _isMapMaximized
-                              ? Icons.close_fullscreen_rounded
-                              : Icons.open_in_full_rounded,
-                          color: Colors.white70,
-                          size: 13,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _isMapMaximized ? 'Restore' : 'Maximize',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Map Controls Overlay (Zoom, Maximize, Hide, Layers, Fit) ───
-  Widget _buildMapControlsOverlay() {
-    return Positioned(
-      top: 10,
-      right: 10,
-      child: Column(
-        children: [
-          // Maximize / Minimize button
-          _mapActionButton(
-            icon: _isMapMaximized
-                ? Icons.close_fullscreen_rounded
-                : Icons.open_in_full_rounded,
-            tooltip: _isMapMaximized ? 'Restore normal map' : 'Maximize map',
-            onTap: () {
-              setState(() {
-                _isMapMaximized = !_isMapMaximized;
-              });
-            },
-          ),
-          const SizedBox(height: 6),
-          // Hide Map button
-          _mapActionButton(
-            icon: Icons.visibility_off_outlined,
-            tooltip: 'Hide map',
-            onTap: () {
-              setState(() {
-                _showMap = false;
-              });
-            },
-          ),
-          const SizedBox(height: 6),
-          // Toggle Satellite / Normal Map
-          _mapActionButton(
-            icon: Icons.layers_outlined,
-            tooltip: 'Toggle Satellite / Normal Map',
-            onTap: () {
-              setState(() {
-                _currentMapType = _currentMapType == MapType.hybrid
-                    ? MapType.normal
-                    : MapType.hybrid;
-              });
-            },
-          ),
-          const SizedBox(height: 6),
-          // Fit Bounds button
-          _mapActionButton(
-            icon: Icons.center_focus_strong_rounded,
-            tooltip: 'Fit to Fire Boundary',
-            onTap: () {
-              if (_selectedEvent != null) _fitMapToBounds(_selectedEvent!);
-            },
-          ),
-          const SizedBox(height: 6),
-          // Zoom In / Zoom Out group
-          Container(
-            decoration: BoxDecoration(
-              color: const Color(0xCC1E2024),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black38,
-                  blurRadius: 4,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: const Icon(Icons.add, color: Colors.white, size: 20),
-                  tooltip: 'Zoom in',
-                  onPressed: () {
-                    _mapController?.animateCamera(CameraUpdate.zoomIn());
-                  },
-                ),
-                Container(
-                  height: 1,
-                  width: 24,
-                  color: Colors.white12,
-                ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: const Icon(Icons.remove, color: Colors.white, size: 20),
-                  tooltip: 'Zoom out',
-                  onPressed: () {
-                    _mapController?.animateCamera(CameraUpdate.zoomOut());
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mapActionButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: const Color(0xCC1E2024),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black38,
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: IconButton(
-        padding: EdgeInsets.zero,
-        icon: Icon(icon, color: Colors.white, size: 20),
-        tooltip: tooltip,
-        onPressed: onTap,
-      ),
-    );
-  }
-
-  // ─── dNBR / Layers Overlay (Bottom-left, matching Web UI) ───
-  Widget _buildDnbrLegendOverlay() {
-    return Positioned(
-      bottom: 10,
-      left: 10,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: _isMapMaximized ? 260 : 230,
-          maxHeight: _isMapMaximized ? 320 : 200,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xE614161B),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white24, width: 0.8),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black54,
-              blurRadius: 8,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_isLayersOverlayExpanded) ...[
-                _buildLayerCheckboxRow(
-                  label: 'Fire Confidence (VIIRS)',
-                  isActive: _showConfidence,
-                  iconWidget: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFD32F2F),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _showConfidence = val);
-                    _rebuildMapElements();
-                  },
-                ),
-                _buildLayerCheckboxRow(
-                  label: 'Fire Hotspots (red)',
-                  isActive: _showHotspots,
-                  iconWidget: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFFF5722), width: 1.5),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _showHotspots = val);
-                    _rebuildMapElements();
-                  },
-                ),
-                _buildLayerCheckboxRow(
-                  label: 'Burn Severity (Sentinel-2)',
-                  isActive: _showSeverity,
-                  iconWidget: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFFFB300), width: 1.5),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _showSeverity = val);
-                    _rebuildMapElements();
-                  },
-                ),
-                _buildLayerCheckboxRow(
-                  label: 'dNBR Continuous',
-                  isActive: _showDnbr,
-                  hasBadge: true,
-                  badgeText: 'Continuous',
-                  iconWidget: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2E7D32),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _showDnbr = val);
-                    _rebuildMapElements();
-                  },
-                ),
-                _buildLayerCheckboxRow(
-                  label: 'Impacted locations',
-                  isActive: _showLocationsOnMap,
-                  iconWidget: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFF1976D2), width: 1.5),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _showLocationsOnMap = val);
-                    _rebuildMapElements();
-                  },
-                ),
-                _buildLayerCheckboxRow(
-                  label: 'Impact hexes',
-                  isActive: _showImpactHexes,
-                  iconWidget: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFF00BCD4), width: 1.5),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _showImpactHexes = val);
-                    _rebuildMapElements();
-                  },
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 4),
-                  child: Divider(color: Colors.white12, height: 1),
-                ),
-              ],
-              // Burn severity dots (matching web)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Burn severity',
-                    style: TextStyle(color: Colors.white70, fontSize: 9.5),
-                  ),
-                  const SizedBox(width: 5),
-                  _buildSeverityDot(const Color(0xFFA50026), '4'),
-                  const SizedBox(width: 3),
-                  _buildSeverityDot(const Color(0xFFF46D43), '3'),
-                  const SizedBox(width: 3),
-                  _buildSeverityDot(const Color(0xFFFDAE61), '2'),
-                  const SizedBox(width: 3),
-                  _buildSeverityDot(const Color(0xFF66BD63), '1'),
-                  const SizedBox(width: 3),
-                  _buildSeverityDot(const Color(0xFF1A9850), '0'),
-                ],
-              ),
-              // dNBR continuous gradient bar (when dNBR layer is active)
-              if (_showDnbr) ...[
-                const SizedBox(height: 5),
-                Container(
-                  height: 6,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(3),
-                    gradient: const LinearGradient(
-                      colors: [
-                        Color(0xFF1A9850), // unburned
-                        Color(0xFF66BD63), // low
-                        Color(0xFFFDAE61), // mod-low
-                        Color(0xFFF46D43), // mod-high
-                        Color(0xFFA50026), // high
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text('-0.1', style: TextStyle(color: Colors.white54, fontSize: 8)),
-                    Text('0.27', style: TextStyle(color: Colors.white54, fontSize: 8)),
-                    Text('0.66+', style: TextStyle(color: Colors.white54, fontSize: 8)),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 4),
-              // Layers expand / collapse toggle (matching web bottom "Layers ^")
-              InkWell(
-                onTap: () {
-                  setState(() => _isLayersOverlayExpanded = !_isLayersOverlayExpanded);
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Layers',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 10,
+                        color: Colors.white,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      _isLayersOverlayExpanded
-                          ? Icons.keyboard_arrow_down_rounded
-                          : Icons.keyboard_arrow_up_rounded,
-                      color: Colors.white70,
-                      size: 14,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLayerCheckboxRow({
-    required String label,
-    required bool isActive,
-    required Widget iconWidget,
-    required ValueChanged<bool> onChanged,
-    bool hasBadge = false,
-    String badgeText = '',
-  }) {
-    return InkWell(
-      onTap: () => onChanged(!isActive),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2.0),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: Checkbox(
-                value: isActive,
-                onChanged: (val) => onChanged(val ?? false),
-                activeColor: const Color(0xFF2E7D32),
-                checkColor: Colors.white,
-                side: const BorderSide(color: Colors.white54, width: 1.0),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ),
-            const SizedBox(width: 5),
-            iconWidget,
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                color: isActive ? Colors.white : Colors.white70,
-                fontSize: 9.5,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-              ),
-            ),
-            if (hasBadge && badgeText.isNotEmpty) ...[
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1976D2),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: Text(
-                  badgeText,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 7.5,
-                    fontWeight: FontWeight.bold,
                   ),
-                ),
+                  if (_events.length > 1)
+                    PopupMenuButton<WildfireEvent>(
+                      icon: const Icon(Icons.arrow_drop_down,
+                          color: Colors.white70, size: 22),
+                      color: const Color(0xFF25282E),
+                      onSelected: _selectEvent,
+                      itemBuilder: (ctx) => _events
+                          .map((e) => PopupMenuItem<WildfireEvent>(
+                                value: e,
+                                child: Text(
+                                  e.displayName,
+                                  style: TextStyle(
+                                    color: e.id == event?.id
+                                        ? const Color(0xFF38B6FF)
+                                        : Colors.white,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ))
+                          .toList(),
+                    ),
+                ],
               ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSeverityDot(Color color, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 2),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 8.5),
-        ),
-      ],
-    );
-  }
-
-  List<LatLng> _createCirclePoints(
-    double centerLat,
-    double centerLng,
-    double radiusDegrees, {
-    int numPoints = 20,
-  }) {
-    final List<LatLng> points = [];
-    final double safeRadius = radiusDegrees.clamp(0.005, 0.2);
-    final double latRad = centerLat * math.pi / 180.0;
-    final double cosLat = math.cos(latRad).abs().clamp(0.2, 1.0);
-
-    for (int i = 0; i < numPoints; i++) {
-      final double angle = (i * 2 * math.pi) / numPoints;
-      final double lat = centerLat + safeRadius * math.cos(angle);
-      final double lng = centerLng + (safeRadius / cosLat) * math.sin(angle);
-      points.add(LatLng(lat, lng));
-    }
-    return points;
-  }
-
-  // ─── Layers & Legend Bar ───
-  Widget _buildLayersAndLegendBar() {
-    final event = _selectedEvent;
-    final confStatus = event?.fireConfidenceStatus ?? 'pending';
-    final sevStatus = event?.burnSeverityStatus ?? 'not_available';
-
-    return Container(
-      color: const Color(0xFF1E2024),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Layer Chips Row
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildLayerChip(
-                  label: 'Hotspots (VIIRS)',
-                  isActive: _showHotspots,
-                  color: WildfireService.hotspotColor,
-                  onTap: () {
-                    setState(() => _showHotspots = !_showHotspots);
-                    _rebuildMapElements();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _buildLayerChip(
-                  label: 'Fire Confidence',
-                  isActive: _showConfidence,
-                  color: const Color(0xFFFF922B),
-                  status: confStatus,
-                  onTap: () {
-                    setState(() => _showConfidence = !_showConfidence);
-                    _rebuildMapElements();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _buildLayerChip(
-                  label: 'Burn Severity (S2)',
-                  isActive: _showSeverity,
-                  color: const Color(0xFFF46D43),
-                  status: sevStatus,
-                  onTap: () {
-                    setState(() => _showSeverity = !_showSeverity);
-                    _rebuildMapElements();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _buildLayerChip(
-                  label: 'dNBR Index',
-                  isActive: _showDnbr,
-                  color: const Color(0xFFA50026),
-                  status: sevStatus,
-                  onTap: () {
-                    setState(() => _showDnbr = !_showDnbr);
-                    _rebuildMapElements();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _buildLayerChip(
-                  label: 'Impact Hexes',
-                  isActive: _showImpactHexes,
-                  color: const Color(0xFF00E5FF),
-                  onTap: () {
-                    setState(() => _showImpactHexes = !_showImpactHexes);
-                    _rebuildMapElements();
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          // Legend Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                const Text(
-                  'Confidence: ',
-                  style: TextStyle(color: Colors.white38, fontSize: 10),
-                ),
-                _buildLegendDot(const Color(0xFFFFD43B), 'Low 7'),
-                const SizedBox(width: 6),
-                _buildLegendDot(const Color(0xFFFF922B), 'Nominal 8'),
-                const SizedBox(width: 6),
-                _buildLegendDot(const Color(0xFFE03131), 'High 9'),
-                const SizedBox(width: 14),
-                const Text(
-                  'Severity: ',
-                  style: TextStyle(color: Colors.white38, fontSize: 10),
-                ),
-                _buildLegendDot(const Color(0xFFA50026), 'High'),
-                const SizedBox(width: 4),
-                _buildLegendDot(const Color(0xFFF46D43), 'Mod'),
-                const SizedBox(width: 4),
-                _buildLegendDot(const Color(0xFF91CF60), 'Low'),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLayerChip({
-    required String label,
-    required bool isActive,
-    required Color color,
-    String status = 'ready',
-    VoidCallback? onTap,
-  }) {
-    final bool isEnabled = onTap != null;
-    final bool checked = isActive && isEnabled;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: checked ? color.withOpacity(0.2) : const Color(0xFF141619),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: checked ? color : Colors.white12,
-            width: checked ? 1.2 : 0.8,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isEnabled ? color : Colors.white24,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: isEnabled
-                    ? (checked ? Colors.white : Colors.white70)
-                    : Colors.white30,
-                fontSize: 11,
-                fontWeight: checked ? FontWeight.bold : FontWeight.w500,
-              ),
-            ),
-            if (!isEnabled) ...[
-              const SizedBox(width: 4),
               Text(
-                '(${status == "pending" ? "pending" : "off"})',
-                style: const TextStyle(
-                  color: Colors.white30,
-                  fontSize: 9,
-                ),
+                liveText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60, fontSize: 11),
               ),
             ],
-          ],
+          ),
         ),
+        body: _isLoadingEvents
+            ? const Center(
+                child: CircularProgressIndicator(color: Color(0xFF38B6FF)),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  if (_isFullScreen) {
+                    return _buildMapView(
+                      width: constraints.maxWidth,
+                      height: constraints.maxHeight,
+                    );
+                  }
+
+                  final bool isWide = constraints.maxWidth >= 840;
+                  if (isWide) {
+                    final double panelWidth =
+                        constraints.maxWidth >= 1280 ? 440.0 : 380.0;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _buildMapView(
+                            width: constraints.maxWidth - panelWidth,
+                            height: constraints.maxHeight,
+                          ),
+                        ),
+                        SizedBox(
+                          width: panelWidth,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(12),
+                            child: _buildCardsColumn(isWide: true),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  // Phone layout: Map on top, then 2 tabs (Overview & Impacted Locations)
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 360,
+                        child: _buildMapView(
+                          width: constraints.maxWidth,
+                          height: 360,
+                        ),
+                      ),
+                      _buildWildfireTabBar(),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(12),
+                          child: _selectedTab == 0
+                              ? _buildOverviewTabContent(event)
+                              : _buildImpactedTabContent(event),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
       ),
     );
   }
 
-  Widget _buildLegendDot(Color color, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-          ),
-        ),
-        const SizedBox(width: 3),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white60, fontSize: 10),
-        ),
-      ],
-    );
-  }
-
-  // ─── Wildfire 3-Tabs Bar ───
   Widget _buildWildfireTabBar() {
+    final locCount = _impactedLocCount > 0
+        ? _impactedLocCount
+        : _impactedLocations.length;
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xFF1E2024),
@@ -1960,14 +1343,7 @@ class _WildfireScreenState extends State<WildfireScreen> {
       child: Row(
         children: [
           _buildTabItem('Overview', 0),
-          _buildTabItem(
-            'Fire Clusters (${_clusters.length})',
-            1,
-          ),
-          _buildTabItem(
-            'Impacted (${_impactedLocations.length})',
-            2,
-          ),
+          _buildTabItem('Impacted Locations ($locCount)', 1),
         ],
       ),
     );
@@ -1977,10 +1353,7 @@ class _WildfireScreenState extends State<WildfireScreen> {
     final isSelected = _selectedTab == index;
     return Expanded(
       child: InkWell(
-        onTap: () {
-          setState(() => _selectedTab = index);
-          _rebuildMapElements();
-        },
+        onTap: () => setState(() => _selectedTab = index),
         child: Column(
           children: [
             Padding(
@@ -1988,6 +1361,8 @@ class _WildfireScreenState extends State<WildfireScreen> {
               child: Text(
                 title,
                 textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: isSelected ? const Color(0xFF38B6FF) : Colors.white60,
                   fontSize: 13,
@@ -1997,7 +1372,7 @@ class _WildfireScreenState extends State<WildfireScreen> {
             ),
             Container(
               height: 2.5,
-              width: 50,
+              width: 64,
               decoration: BoxDecoration(
                 color:
                     isSelected ? const Color(0xFF38B6FF) : Colors.transparent,
@@ -2010,1456 +1385,367 @@ class _WildfireScreenState extends State<WildfireScreen> {
     );
   }
 
-  // ─── TAB 0: OVERVIEW ───
-  Widget _buildOverviewTab() {
-    final event = _selectedEvent;
-    if (event == null) return const SizedBox.shrink();
-
-    final cluster = _selectedCluster;
-    final totalAreaHa = event.activeAreaKm2 * 100.0;
-    final currentAreaHa = cluster != null ? cluster.areaHa : totalAreaHa;
-    final maxConf =
-        cluster != null ? cluster.maxConfidence : event.maxConfidence;
-    final confInfo = WildfireService.confidenceLevels[maxConf];
-    final centroidLat =
-        cluster != null ? cluster.centroidLat : event.centroidLat;
-    final centroidLng =
-        cluster != null ? cluster.centroidLng : event.centroidLng;
-    final maxFrp = cluster != null ? cluster.maxFrpMw : event.maxFrpMw;
-
-    final breakdown = WildfireService.getSeverityBreakdown(
-      currentAreaHa,
-      isAvailable: event.burnSeverityStatus == 'ready',
-    );
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Inspector Card
-          _buildSelectedClusterInspector(
-            cluster: cluster,
-            areaHa: currentAreaHa,
-            confInfo: confInfo,
-            centroidLat: centroidLat,
-            centroidLng: centroidLng,
-            maxFrp: maxFrp,
+  Widget _buildOverviewTabContent(WildfireEvent? event) {
+    if (event == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(
+          child: Text(
+            'No wildfires near your monitored locations',
+            style: TextStyle(color: Colors.white54, fontSize: 13),
           ),
-          const SizedBox(height: 16),
-
-          // Impact Summary Card (Handover v2 Section 5.4)
-          _buildImpactSummaryCard(event),
-          const SizedBox(height: 16),
-
-          // Top Impacted Locations Card (Handover v2 Section 5.4)
-          if (event.topImpactedLocations != null &&
-              event.topImpactedLocations!.isNotEmpty) ...[
-            _buildTopImpactedLocationsCard(event),
-            const SizedBox(height: 16),
-          ],
-
-          // Burn Severity Breakdown Card (Handover v2 Section 5.9)
-          _buildBurnSeverityBreakdownCard(
-            breakdown: breakdown,
-            status: event.burnSeverityStatus,
-            activeAreaKm2: event.activeAreaKm2,
-          ),
-          const SizedBox(height: 16),
-
-          // Fire History Card (Handover v2 Section 5.2)
-          if (_historyEvents.length > 1) ...[
-            _buildFireHistoryCard(),
-            const SizedBox(height: 16),
-          ],
-
-          // Fire Statistics & Timeline Card (Handover v2 Section 5.6)
-          _buildFireDetailsCard(event),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSelectedClusterInspector({
-    required FireCluster? cluster,
-    required double areaHa,
-    required ConfidenceInfo? confInfo,
-    required double centroidLat,
-    required double centroidLng,
-    required double maxFrp,
-  }) {
-    // Web-style: show lat and lng separately with degree notation
-    final String latStr = centroidLat == 0.0
-        ? '—'
-        : '${centroidLat.abs().toStringAsFixed(4)}° ${centroidLat >= 0 ? 'N' : 'S'}';
-    final String lngStr = centroidLng == 0.0
-        ? '—'
-        : '${centroidLng.abs().toStringAsFixed(4)}° ${centroidLng >= 0 ? 'E' : 'W'}';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2024),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE03131),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-                child: Center(
-                  child: Text(
-                    cluster != null ? '${cluster.clusterRank}' : '★',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  cluster != null
-                      ? 'Selected fire cluster'
-                      : 'Selected fire cluster',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              if (cluster != null) ...[
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () {
-                    setState(() => _selectedCluster = null);
-                    if (_selectedEvent != null) {
-                      _fitMapToBounds(_selectedEvent!);
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF38B6FF).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: const Color(0xFF38B6FF).withValues(alpha: 0.4),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.refresh, color: Color(0xFF38B6FF), size: 12),
-                        SizedBox(width: 3),
-                        Text(
-                          'Reset',
-                          style: TextStyle(
-                            color: Color(0xFF38B6FF),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 16),
-          // 2x2 Grid Metrics — matches web layout
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Estimated cluster area',
-                  value: WildfireService.formatHa(areaHa),
-                  subtitle: '${(areaHa / 100.0).toStringAsFixed(2)} km²',
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Max VIIRS confidence',
-                  value: confInfo?.label ?? 'High',
-                  subtitle: 'VIIRS active fire pixel',
-                  valueColor: confInfo?.color ?? const Color(0xFFE03131),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Centroid latitude',
-                  value: latStr,
-                  subtitle: 'Fire cluster center',
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Centroid longitude',
-                  value: lngStr,
-                  subtitle: 'Fire cluster center',
-                ),
-              ),
-            ],
-          ),
-          // Open standalone map link (matches web)
-          if (_selectedEvent?.viewerUrl != null) ...[
-            const SizedBox(height: 12),
-            InkWell(
-              onTap: () => _openHighResViewer(_selectedEvent?.viewerUrl),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.open_in_new_rounded,
-                      color: Color(0xFF38B6FF), size: 14),
-                  SizedBox(width: 5),
-                  Text(
-                    'Open standalone map',
-                    style: TextStyle(
-                      color: Color(0xFF38B6FF),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      decoration: TextDecoration.underline,
-                      decorationColor: Color(0xFF38B6FF),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetricTile({
-    required String title,
-    required String value,
-    required String subtitle,
-    Color? valueColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141619),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white38, fontSize: 11),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: valueColor ?? Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              height: 1.2,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white38, fontSize: 10),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Impact Summary Card (Handover v2 Section 5.4) ───
-  Widget _buildImpactSummaryCard(WildfireEvent event) {
-    final summary = event.impactSummary ?? {};
-    final impactedCount = event.impactedLocCount;
-    final monitoredCount = event.locCount;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2024),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Facility & Location Impacts',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                monitoredCount > 0
-                    ? '$impactedCount of $monitoredCount impacted'
-                    : (impactedCount > 0
-                        ? '$impactedCount impacted'
-                        : 'Monitored SOVs'),
-                style: TextStyle(
-                  color: impactedCount > 0
-                      ? const Color(0xFFFF7043)
-                      : Colors.white38,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (impactedCount == 0 && summary.isEmpty) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF141619),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.check_circle_outline,
-                      color: Color(0xFF81C784), size: 16),
-                  SizedBox(width: 8),
-                  Text(
-                    'No monitored locations within 50 km',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ] else ...[
-            // 4 Impact Level Chips: Critical, High, Moderate, Low
-            Row(
-              children: WildfireService.impactLevels.map((lvl) {
-                final count = (summary[lvl.key] as num?)?.toInt() ?? 0;
-                return Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: lvl.color.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: lvl.color.withOpacity(0.4)),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          '$count',
-                          style: TextStyle(
-                            color: lvl.color,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          lvl.label,
-                          style: TextStyle(
-                            color: lvl.color,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ─── Top Impacted Locations Card (Handover v2 Section 5.4) ───
-  Widget _buildTopImpactedLocationsCard(WildfireEvent event) {
-    final topList = event.topImpactedLocations;
-    if (topList == null || topList.isEmpty) return const SizedBox.shrink();
-
-    final items = topList.take(25).toList();
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2024),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Top Impacted Locations (${items.length})',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Text(
-                'Worst first · edge dist',
-                style: TextStyle(color: Colors.white38, fontSize: 11),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...items.map((raw) {
-            final item = raw is Map ? raw : {};
-            final locName =
-                (item['location_name'] ?? 'Facility Location').toString();
-            final impactLvl =
-                (item['impact_level'] ?? 'low').toString().toLowerCase();
-            final distKm = (item['distance_km'] as num?)?.toDouble() ?? 0.0;
-            final hasFireInHex = item['has_fire_in_hex'] == true;
-            final lat = (item['latitude'] as num?)?.toDouble();
-            final lng = (item['longitude'] as num?)?.toDouble();
-
-            final lvlConfig = WildfireService.impactLevels.firstWhere(
-              (l) => l.key == impactLvl,
-              orElse: () => WildfireService.impactLevels.last,
-            );
-
-            return InkWell(
-              onTap: () {
-                if (lat != null && lng != null && _mapController != null) {
-                  _mapController!.animateCamera(
-                    CameraUpdate.newLatLngZoom(LatLng(lat, lng), 12.0),
-                  );
-                }
-              },
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: lvlConfig.color.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: lvlConfig.color, width: 0.8),
-                      ),
-                      child: Text(
-                        lvlConfig.label,
-                        style: TextStyle(
-                          color: lvlConfig.color,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        locName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (hasFireInHex) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 5, vertical: 1),
-                        margin: const EdgeInsets.only(right: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFD32F2F).withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: const Text(
-                          'fire in hex',
-                          style: TextStyle(
-                            color: Color(0xFFFF5252),
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                    Text(
-                      distKm <= 0.05
-                          ? '0 km'
-                          : '${distKm.toStringAsFixed(1)} km',
-                      style:
-                          const TextStyle(color: Colors.white54, fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  // ─── Fire History Card (Handover v2 Section 5.2) ───
-  Widget _buildFireHistoryCard() {
-    if (_historyEvents.length <= 1) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2024),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.history_rounded,
-                      color: Color(0xFF64B5F6), size: 18),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Fire History (${_historyEvents.length} updates)',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              if (_isLoadingHistory)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Color(0xFF64B5F6)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 82,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _historyEvents.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final item = _historyEvents[index];
-                final isSelected = item.id == _selectedEvent?.id;
-                final isLatest = item.latestUpdate;
-                final updateLabel = item.updateNumber != null
-                    ? 'Update ${item.updateNumber}'
-                    : 'Update ${_historyEvents.length - index}';
-                final dateLabel = item.dataSourceDate ??
-                    (item.lastDetectedDate.isNotEmpty
-                        ? item.lastDetectedDate
-                        : '—');
-                final haLabel =
-                    '${(item.activeAreaKm2 * 100).toStringAsFixed(0)} ha';
-
-                return InkWell(
-                  onTap: () {
-                    if (!isSelected) _selectEvent(item);
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    width: 170,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? const Color(0xFF38B6FF).withOpacity(0.12)
-                          : const Color(0xFF141619),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isSelected
-                            ? const Color(0xFF38B6FF)
-                            : Colors.white.withOpacity(0.08),
-                        width: isSelected ? 1.5 : 1.0,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              updateLabel,
-                              style: TextStyle(
-                                color: isSelected
-                                    ? const Color(0xFF38B6FF)
-                                    : Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (isLatest)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF1B5E20),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'LATEST',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          dateLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: Colors.white54, fontSize: 11),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              haLabel,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            if (item.impactedLocCount > 0)
-                              Text(
-                                '${item.impactedLocCount} impacted',
-                                style: const TextStyle(
-                                  color: Color(0xFFFF8A65),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBurnSeverityBreakdownCard({
-    required List<SeverityClassInfo> breakdown,
-    required String status,
-    required double activeAreaKm2,
-  }) {
-    final cov = WildfireService.severityCoverage(breakdown, activeAreaKm2);
-    final note = WildfireService.coverageNote(cov);
-    // dataSourceDate shown in header like web
-    final dateLabel = _selectedEvent?.dataSourceDate ?? '';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2024),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Burn Severity Breakdown',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                dateLabel.isNotEmpty ? dateLabel : 'Sentinel-2 dNBR',
-                style: const TextStyle(color: Colors.white38, fontSize: 11),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (breakdown.isEmpty) ...[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF141619),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline,
-                      color: Color(0xFF64B5F6), size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Burn severity not available',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          WildfireService.layerStatusText[status] ??
-                              'Sentinel-2 product is being computed by backend.',
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ] else ...[
-            // Horizontal stacked progress bar
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                height: 12,
-                child: Row(
-                  children: breakdown.map((item) {
-                    final flex = (item.share * 1000).toInt();
-                    if (flex <= 0) return const SizedBox.shrink();
-                    return Expanded(
-                      flex: flex,
-                      child: Container(color: item.color),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            // Breakdown rows
-            Column(
-              children: breakdown.map((item) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: item.color,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          item.label,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        WildfireService.formatHa(item.ha),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 44,
-                        child: Text(
-                          '${(item.share * 100).toStringAsFixed(1)}%',
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            color: Colors.white38,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-            // Coverage note (Section 5.9)
-            if (note.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                note,
-                style: TextStyle(
-                  color: cov?.partial == true
-                      ? const Color(0xFFFFB74D)
-                      : Colors.white54,
-                  fontSize: 11,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFireDetailsCard(WildfireEvent event) {
-    final statusLabel =
-        event.fireStatus.toLowerCase() == 'active' ? 'Active' : 'Ended';
-    final statusColor = event.fireStatus.toLowerCase() == 'active'
-        ? const Color(0xFFFF5252)
-        : Colors.grey;
-
-    final locationText = event.placeFormatted.isNotEmpty
-        ? event.placeFormatted
-        : WildfireService.formatLatLng(event.centroidLat, event.centroidLng);
-
-    final detectedRange = (event.firstDetectedDate.isNotEmpty &&
-            event.lastDetectedDate.isNotEmpty)
-        ? '${event.firstDetectedDate} — ${event.lastDetectedDate} (satellite)'
-        : (event.lastDetectedDate.isNotEmpty ? event.lastDetectedDate : '—');
-
-    final updateText = event.updateNumber != null
-        ? 'Update ${event.updateNumber} of ${_historyEvents.isNotEmpty ? _historyEvents.length : event.updateNumber}'
-        : (event.latestUpdate ? 'Latest Update' : 'Prior Update');
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2024),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Fire Details & Data Integrity',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: statusColor, width: 0.8),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildDetailRow('Location', locationText),
-          _buildDetailRow('Update', updateText),
-          _buildDetailRow('Status', statusLabel),
-          _buildDetailRow('Detected', detectedRange),
-          _buildDetailRow('Intensity',
-              '${event.maxFrpMw.toStringAsFixed(1)} MW (fire radiative power)'),
-          _buildDetailRow('Patches', '${event.clusterCount} patches'),
-          _buildDetailRow('Event ID', event.id),
-          _buildDetailRow(
-            'VIIRS GeoTIFF Layer',
-            event.fireConfidenceStatus == 'ready'
-                ? 'Ready (Published)'
-                : WildfireService.layerStatusText[event.fireConfidenceStatus] ??
-                    'Pending',
-          ),
-          _buildDetailRow(
-            'Sentinel-2 Severity Layer',
-            event.burnSeverityStatus == 'ready'
-                ? 'Ready (Published)'
-                : WildfireService.layerStatusText[event.burnSeverityStatus] ??
-                    'Not Available',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label,
-              style: const TextStyle(color: Colors.white38, fontSize: 12)),
-          Flexible(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── TAB 1: DETECTED FIRE CLUSTERS ───
-  // Filter: 0=ALL, 1=ACTIVE, 2=ENDED
-  int _clusterFilterIndex = 0;
-
-  Widget _buildDetectedClustersTab() {
-    if (_clusters.isEmpty) {
-      return const Center(
-        child: Text(
-          'No fire clusters detected for this update.',
-          style: TextStyle(color: Colors.white54, fontSize: 13),
         ),
       );
     }
-
-    // Clusters don't have a status field (they are from GeoJSON fire perimeter)
-    // We use ALL / ACTIVE (first seen == last seen) / ENDED (first seen != last seen)
-    final filteredClusters = _clusterFilterIndex == 0
-        ? _clusters
-        : _clusterFilterIndex == 1
-            ? _clusters
-                .where((c) =>
-                    c.firstSeenDate.isEmpty || c.firstSeenDate == c.lastSeenDate)
-                .toList()
-            : _clusters
-                .where((c) =>
-                    c.firstSeenDate.isNotEmpty &&
-                    c.firstSeenDate != c.lastSeenDate)
-                .toList();
-
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Header row: title + filter tabs matching web
-        Container(
-          color: const Color(0xFF1E2024),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Detected fire clusters (${_clusters.length})',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  Text(
-                    'Ranked by area · tap a row to view',
-                    style: const TextStyle(color: Colors.white38, fontSize: 11),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // ALL | ACTIVE | ENDED filter tabs (matching web)
-              Row(
-                children: [
-                  _buildClusterFilterTab('ALL', 0),
-                  const SizedBox(width: 8),
-                  _buildClusterFilterTab('ACTIVE', 1),
-                  const SizedBox(width: 8),
-                  _buildClusterFilterTab('ENDED', 2),
-                ],
-              ),
-              const SizedBox(height: 8),
-              // Table header row matching web
-              Row(
-                children: const [
-                  SizedBox(width: 26),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Cluster / Location',
-                      style: TextStyle(
-                          color: Colors.white38,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 70,
-                    child: Text(
-                      'Area',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          color: Colors.white38,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  SizedBox(
-                    width: 60,
-                    child: Text(
-                      'Conf.',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          color: Colors.white38,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-              const Divider(color: Colors.white12, height: 8),
-            ],
+        FireClusterCard(
+          event: event,
+          selectedCluster: _selectedCluster,
+          period: _period,
+          onPeriodChanged: (p) {
+            setState(() => _period = p);
+            _rebuildMapElements();
+          },
+          hotspots: _hotspots,
+          newestDayYmd: _newestDayYmd,
+          firstDayYmd: _firstDayYmd,
+          onShowOnMap: _showHottestOnMap,
+        ),
+        if (_showFireHotspots && _hasAnyFireData) ...[
+          const SizedBox(height: 12),
+          WildfireChartCard(
+            event: event,
+            colorKey: _colorKey,
+            period: _period,
+            periodLine: _periodLine,
+            latestPassPeriodLine: _latestPassPeriodLine,
+            isLoadingFiles: _isLoadingFiles,
+            confidenceGrid: _activeConfidenceGrid,
+            hotspots: _hotspots,
+            newestDayYmd: _newestDayYmd,
+            burnRaster: _burnRaster,
+            perimeterPolygons: _perimeterPolygons,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildImpactedTabContent(WildfireEvent? event) {
+    return ImpactedLocationsCard(
+      event: event,
+      locations: _impactedLocations,
+      impactedLocCount: _impactedLocCount,
+      locCount: _locCount,
+      isLoading: _isLoadingImpacts,
+      loadFailed: _impactsFailed,
+      isLoadingBurnFile: _isLoadingBurnFile,
+      burnRaster: _burnRaster,
+      onTapRow: _zoomToLocationRow,
+    );
+  }
+
+  Widget _buildCardsColumn({required bool isWide}) {
+    final event = _selectedEvent;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (event != null) ...[
+          FireClusterCard(
+            event: event,
+            selectedCluster: _selectedCluster,
+            period: _period,
+            onPeriodChanged: (p) {
+              setState(() => _period = p);
+              _rebuildMapElements();
+            },
+            hotspots: _hotspots,
+            newestDayYmd: _newestDayYmd,
+            firstDayYmd: _firstDayYmd,
+            onShowOnMap: _showHottestOnMap,
+          ),
+          const SizedBox(height: 12),
+          if (_showFireHotspots && _hasAnyFireData) ...[
+            WildfireChartCard(
+              event: event,
+              colorKey: _colorKey,
+              period: _period,
+              periodLine: _periodLine,
+              latestPassPeriodLine: _latestPassPeriodLine,
+              isLoadingFiles: _isLoadingFiles,
+              confidenceGrid: _activeConfidenceGrid,
+              hotspots: _hotspots,
+              newestDayYmd: _newestDayYmd,
+              burnRaster: _burnRaster,
+              perimeterPolygons: _perimeterPolygons,
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: isWide ? 350 : 0),
+          child: ImpactedLocationsCard(
+            event: event,
+            locations: _impactedLocations,
+            impactedLocCount: _impactedLocCount,
+            locCount: _locCount,
+            isLoading: _isLoadingImpacts,
+            loadFailed: _impactsFailed,
+            isLoadingBurnFile: _isLoadingBurnFile,
+            burnRaster: _burnRaster,
+            onTapRow: _zoomToLocationRow,
           ),
         ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-            itemCount: filteredClusters.length,
-            itemBuilder: (context, index) {
-              final cluster = filteredClusters[index];
-              final isSelected =
-                  _selectedCluster?.clusterRank == cluster.clusterRank;
-              final confInfo =
-                  WildfireService.confidenceLevels[cluster.maxConfidence];
-              final locationStr = _selectedEvent?.placeFormatted.isNotEmpty ==
-                      true
-                  ? _selectedEvent!.placeFormatted
-                  : WildfireService.formatLatLng(
-                      cluster.centroidLat, cluster.centroidLng);
+      ],
+    );
+  }
 
-              return InkWell(
-                onTap: () => _zoomToCluster(cluster),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFF38B6FF).withOpacity(0.08)
-                        : Colors.transparent,
-                    border: Border(
-                      bottom: BorderSide(
-                          color: Colors.white.withOpacity(0.06), width: 1),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // Rank badge
-                      Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE03131),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
-                        ),
-                        child: Center(
-                          child: Text(
-                            '${cluster.clusterRank}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      // Cluster / Location column
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${_selectedEvent?.eventName ?? 'Fire Cluster'}, Cluster ${cluster.clusterRank}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isSelected
-                                    ? const Color(0xFF38B6FF)
-                                    : Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (locationStr.isNotEmpty)
-                              Text(
-                                locationStr,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.white38, fontSize: 10),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Area column
-                      SizedBox(
-                        width: 70,
-                        child: Text(
-                          WildfireService.formatHa(cluster.areaHa),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 12),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      // Confidence badge column
-                      SizedBox(
-                        width: 60,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: (confInfo?.color ?? Colors.red)
-                                  .withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: confInfo?.color ?? Colors.red,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              '${cluster.confidenceLabel} (${cluster.maxConfidence})',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: confInfo?.color ?? Colors.red,
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
+  Widget _buildMapView({required double width, required double height}) {
+    final event = _selectedEvent;
+    final String hotspotsStatus = _hasHotspotsData
+        ? 'ready'
+        : ((event?.fireHotspotsUrl ?? '').isEmpty ? 'no_hotspots' : 'failed');
+    final String rawBurnStatus =
+        event?.burnSeverityStatus.toLowerCase().trim() ?? 'not_available';
+    final String burnStatus = (rawBurnStatus == 'ready' &&
+            !_isLoadingBurnFile &&
+            _burnRaster == null)
+        ? 'failed'
+        : rawBurnStatus;
+    final String fireUnavailableStatus = event?.fireConfidenceStatus ?? 'failed';
+
+    final String locationsStatus =
+        _impactsFailed ? 'failed' : 'no_locations';
+    final String areasStatus = _impactsFailed ? 'failed' : 'no_locations';
+
+    final String newestDayLabel = WildfireService.dayText(_newestDayYmd);
+
+    return Stack(
+      children: [
+        GoogleMap(
+          mapType: _currentMapType,
+          initialCameraPosition: CameraPosition(
+            target: LatLng(_cameraLat, _cameraLng),
+            zoom: _currentZoom,
+          ),
+          polygons: _polygons,
+          polylines: _polylines,
+          markers: _markers,
+          tileOverlays: _tileOverlays,
+          groundOverlays: _groundOverlays,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          compassEnabled: false,
+          mapToolbarEnabled: false,
+          onMapCreated: (ctrl) {
+            _mapController = ctrl;
+            if (event != null && _pendingFitBounds) {
+              _fitMapToEvent(event);
+            }
+          },
+          onTap: (_) {
+            if (_isBasemapListOpen || _tappedHotspot != null) {
+              setState(() {
+                _isBasemapListOpen = false;
+                _tappedHotspot = null;
+              });
+            }
+          },
+          onCameraMove: (pos) {
+            final prevZoomedIn = _zoomedIn;
+            _currentZoom = pos.zoom;
+            _cameraLat = pos.target.latitude;
+            _cameraLng = pos.target.longitude;
+            final nowZoomedIn = _zoomedIn;
+            if (prevZoomedIn && !nowZoomedIn && _tappedHotspot != null) {
+              _tappedHotspot = null;
+            }
+            setState(() {});
+          },
+          onCameraIdle: () {
+            _rebuildMapElements();
+          },
+        ),
+
+        // Loading veil (28% black, Section 1.3)
+        if (_isLoadingFiles)
+          Container(
+            color: Colors.black.withValues(alpha: 0.28),
+            child: const Center(
+              child: CircularProgressIndicator(
+                color: Colors.white,
+                strokeWidth: 2.5,
+              ),
+            ),
+          ),
+
+        // Basemap button & list (top-left, 10 pt)
+        Positioned(
+          top: 10,
+          left: 10,
+          child: WildfireBasemapControl(
+            currentMapType: _currentMapType,
+            isOpen: _isBasemapListOpen,
+            onToggle: () =>
+                setState(() => _isBasemapListOpen = !_isBasemapListOpen),
+            onSelect: (opt) {
+              setState(() {
+                _currentMapType = opt.mapType;
+                _isBasemapListOpen = false;
+              });
+              _saveBasemapPref(opt.key);
             },
           ),
         ),
-      ],
-    );
-  }
 
-  Widget _buildClusterFilterTab(String label, int index) {
-    final isSelected = _clusterFilterIndex == index;
-    return InkWell(
-      onTap: () => setState(() => _clusterFilterIndex = index),
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? const Color(0xFF38B6FF).withOpacity(0.15)
-              : const Color(0xFF141619),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF38B6FF) : Colors.white12,
-            width: isSelected ? 1.2 : 0.8,
+        // Fullscreen button (top-right, 10 pt)
+        Positioned(
+          top: 10,
+          right: 10,
+          child: WildfireMapButton(
+            icon: _isFullScreen
+                ? Icons.fullscreen_exit
+                : Icons.fullscreen,
+            semanticLabel:
+                _isFullScreen ? 'Exit full screen' : 'Full screen',
+            onTap: () => setState(() => _isFullScreen = !_isFullScreen),
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? const Color(0xFF38B6FF) : Colors.white54,
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-          ),
-        ),
-      ),
-    );
-  }
 
-  // ─── TAB 2: IMPACTED LOCATIONS ───
-  Widget _buildImpactedLocationsTab() {
-    final filteredLocations = _impactedLocations.where((loc) {
-      if (_locationSearchQuery.isEmpty) return true;
-      return loc.locationName
-              .toLowerCase()
-              .contains(_locationSearchQuery.toLowerCase()) ||
-          loc.sovId.toLowerCase().contains(_locationSearchQuery.toLowerCase());
-    }).toList();
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E2024),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: TextField(
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: const InputDecoration(
-                      hintText: 'Search impacted facilities / SOVs...',
-                      hintStyle: TextStyle(color: Colors.white38, fontSize: 12),
-                      prefixIcon:
-                          Icon(Icons.search, color: Colors.white38, size: 18),
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onChanged: (val) {
-                      setState(() => _locationSearchQuery = val);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                height: 38,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E2024),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white12),
-                ),
-                child: Center(
-                  child: Text(
-                    '${filteredLocations.length} SOVs',
-                    style: const TextStyle(
-                      color: Color(0xFF38B6FF),
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: filteredLocations.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No impacted customer locations found in vicinity.',
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
-                  ),
-                )
-              : ListView.builder(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  itemCount: filteredLocations.length,
-                  itemBuilder: (context, index) {
-                    final loc = filteredLocations[index];
-                    final Color badgeColor;
-                    switch (loc.impactLevel.toLowerCase()) {
-                      case 'high':
-                        badgeColor = const Color(0xFFFF5252);
-                        break;
-                      case 'medium':
-                        badgeColor = const Color(0xFFFFB74D);
-                        break;
-                      default:
-                        badgeColor = const Color(0xFF81C784);
-                    }
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      color: const Color(0xFF1E2024),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: Colors.white.withOpacity(0.08)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0288D1).withOpacity(0.2),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                    color: const Color(0xFF0288D1), width: 1.5),
-                              ),
-                              child: const Icon(
-                                Icons.business_rounded,
-                                color: Color(0xFF29B6F6),
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          loc.locationName,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: badgeColor.withOpacity(0.15),
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                          border: Border.all(
-                                            color: badgeColor,
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          loc.impactLevel.toUpperCase(),
-                                          style: TextStyle(
-                                            color: badgeColor,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'SOV: ${loc.sovId} • Distance: ${loc.distanceKm.toStringAsFixed(1)} km',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        WildfireService.formatLatLng(
-                                            loc.lat, loc.lng),
-                                        style: const TextStyle(
-                                          color: Colors.white38,
-                                          fontSize: 10,
-                                        ),
-                                      ),
-                                      InkWell(
-                                        onTap: () => _zoomToLocation(loc),
-                                        child: const Row(
-                                          children: [
-                                            Text(
-                                              'View on map',
-                                              style: TextStyle(
-                                                color: Color(0xFF38B6FF),
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            SizedBox(width: 4),
-                                            Icon(Icons.arrow_forward_ios,
-                                                color: Color(0xFF38B6FF),
-                                                size: 10),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
+        // Map key button ☰ or Map key panel (bottom-left, 12 pt left, 36 pt bottom)
+        Positioned(
+          left: 12,
+          bottom: 36,
+          child: _isMapKeyOpen
+              ? WildfireMapKeyPanel(
+                  mapWidth: width,
+                  mapHeight: height,
+                  showFireHotspots: _showFireHotspots,
+                  hasAnyFireData: _hasAnyFireData,
+                  fireUnavailableStatus: fireUnavailableStatus,
+                  colorKey: _colorKey,
+                  hasConfidenceData: _hasConfidenceData,
+                  hasConfidenceGrid: _activeConfidenceGrid != null,
+                  hasOutlineData: _clusters.isNotEmpty,
+                  hasHotspotsData: _hasHotspotsData,
+                  hotspotsStatus: hotspotsStatus,
+                  hasBurnData: _hasBurnData,
+                  burnStatus: burnStatus,
+                  hiddenHeatLevels: _hiddenHeatLevels,
+                  period: _period,
+                  newestDayLabel: newestDayLabel,
+                  presentAgeBands: _presentAgeBands(),
+                  showLocations: _showLocations,
+                  hasLocationsData: _impactedLocations.isNotEmpty,
+                  locationsStatus: locationsStatus,
+                  showAreasAround: _showAreasAround,
+                  hasAreasData: _hexPolygons.isNotEmpty,
+                  areasStatus: areasStatus,
+                  onClose: () => setState(() => _isMapKeyOpen = false),
+                  onToggleFireHotspots: (val) {
+                    setState(() {
+                      _showFireHotspots = val;
+                      if (!val) _tappedHotspot = null;
+                    });
+                    _rebuildMapElements();
                   },
+                  onSelectColorKey: (key) {
+                    setState(() => _colorKey = key);
+                    _rebuildMapElements();
+                  },
+                  onToggleHeatLevel: (lvlKey) {
+                    setState(() {
+                      if (_hiddenHeatLevels.contains(lvlKey)) {
+                        _hiddenHeatLevels.remove(lvlKey);
+                      } else {
+                        _hiddenHeatLevels.add(lvlKey);
+                      }
+                    });
+                    _saveFireViewPrefs();
+                    _rebuildMapElements();
+                  },
+                  onToggleLocations: (val) {
+                    setState(() => _showLocations = val);
+                    _rebuildMapElements();
+                  },
+                  onToggleAreasAround: (val) {
+                    setState(() => _showAreasAround = val);
+                    _rebuildMapElements();
+                  },
+                )
+              : WildfireMapButton(
+                  icon: Icons.menu,
+                  semanticLabel: 'Show map key',
+                  onTap: () => setState(() => _isMapKeyOpen = true),
                 ),
         ),
+
+        // Scale bar (bottom edge, left of zoom buttons, clear of Google logo)
+        Positioned(
+          right: 60,
+          bottom: 12,
+          child: WildfireScaleBar(
+            metersPerPoint: _metresPerPoint,
+            useImperial: _useImperialScale,
+            onToggleUnits: () {
+              setState(() => _useImperialScale = !_useImperialScale);
+              _saveScaleUnitPref();
+            },
+          ),
+        ),
+
+        // Zoom + / - buttons (bottom-right)
+        Positioned(
+          right: 10,
+          bottom: 24,
+          child: WildfireZoomControls(
+            onZoomIn: () => _mapController?.animateCamera(CameraUpdate.zoomIn()),
+            onZoomOut: () =>
+                _mapController?.animateCamera(CameraUpdate.zoomOut()),
+          ),
+        ),
+
+        // Hotspot tap card (Section 8)
+        if (_tappedHotspot != null && event != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            top: 56,
+            child: Center(
+              child: HotspotTapCard(
+                hotspot: _tappedHotspot!,
+                event: event,
+                burnRaster: _burnRaster,
+                onClose: () => setState(() => _tappedHotspot = null),
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+class _BurnAssetsArgs {
+  final GeoTiffRaster raster;
+  final List<List<List<LatLng>>> perimeterPolygons;
+  final double? minLat;
+  final double? maxLat;
+  final double? minLng;
+  final double? maxLng;
+  const _BurnAssetsArgs({
+    required this.raster,
+    required this.perimeterPolygons,
+    this.minLat,
+    this.maxLat,
+    this.minLng,
+    this.maxLng,
+  });
+}
+
+class _BurnAssetsResult {
+  final Uint8List? mask;
+  final Uint8List? pngBytes;
+  const _BurnAssetsResult({required this.mask, required this.pngBytes});
 }

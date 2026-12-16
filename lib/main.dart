@@ -28,47 +28,66 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Run essential initializations concurrently to unblock the first frame faster
-  await Future.wait([
-    dotenv.load(fileName: ".env"),
-    EasyLocalization.ensureInitialized(),
-    Firebase.initializeApp(
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    debugPrint(' dotenv load error: $e');
+  }
+
+  try {
+    await EasyLocalization.ensureInitialized();
+  } catch (e) {
+    debugPrint(' EasyLocalization init error: $e');
+  }
+
+  try {
+    await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
-    ).then((_) {
-      FlutterError.onError = (errorDetails) {
-        FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
-      };
-      PlatformDispatcher.instance.onError = (error, stack) {
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-        return true;
-      };
-      if (kDebugMode) {
-        FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
-      }
-    }).catchError((e) {
-      debugPrint(' Firebase init error: $e');
-    }),
-  ]);
+    );
+    FlutterError.onError = (errorDetails) {
+      FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+    if (kDebugMode) {
+      FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+    }
+  } catch (e) {
+    debugPrint(' Firebase init error: $e');
+  }
+
+  // Configure Edge-to-Edge display mode for Android and iOS
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+    ),
+  );
 
   // Launch non-blocking background initializations
   _initializeDeferredServices();
 
-  http.runWithClient(
-    () => runApp(
-      EasyLocalization(
-        supportedLocales: const [
-          Locale('en'),
-          Locale('es'),
-          Locale('fr'),
-          Locale('ja'),
-          Locale('zh'),
-        ],
-        path: 'assets/translations',
-        fallbackLocale: const Locale('en'),
-        child: const AppLifecycleManager(),
-      ),
+  runApp(
+    EasyLocalization(
+      supportedLocales: const [
+        Locale('en'),
+        Locale('es'),
+        Locale('fr'),
+        Locale('ja'),
+        Locale('zh'),
+      ],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('en'),
+      child: const AppLifecycleManager(),
     ),
-    () => PerformanceHttpClient(),
   );
 }
 
@@ -76,11 +95,13 @@ void main() async {
 void _initializeDeferredServices() {
   Future.microtask(() async {
     try {
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
-        appleProvider: kDebugMode ? AppleProvider.debug : AppleProvider.appAttest,
-      );
-      debugPrint(' AppCheck activated');
+      if (kDebugMode) {
+        await FirebaseAppCheck.instance.activate(
+          androidProvider: AndroidProvider.debug,
+          appleProvider: AppleProvider.debug,
+        );
+        debugPrint(' AppCheck debug mode activated');
+      }
     } catch (e) {
       debugPrint(' AppCheck activation error: $e');
     }
@@ -95,15 +116,21 @@ void _initializeDeferredServices() {
     }
 
     // Initialize Push Notifications
-    PushNotificationService.initializeNotifications();
+    try {
+      PushNotificationService.initializeNotifications();
+    } catch (e) {
+      debugPrint(' Push Notification init error: $e');
+    }
 
     try {
-      Stripe.publishableKey = AppConstant.Stripe_prod;
-      await Stripe.instance.applySettings();
-      debugPrint(' Stripe initialized');
+      final stripeKey = AppConstant.Stripe_prod;
+      if (stripeKey.isNotEmpty) {
+        Stripe.publishableKey = stripeKey;
+        await Stripe.instance.applySettings();
+        debugPrint(' Stripe initialized');
+      }
     } catch (e, stackTrace) {
       debugPrint(' Stripe initialization failed: $e');
-      debugPrint('Stack trace: $stackTrace');
     }
   });
 }

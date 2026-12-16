@@ -9,6 +9,7 @@ import '../../models/my_location_list_model.dart';
 import '../../service/firestore_service.dart';
 import '../../utils/env.dart';
 import '../../utils/global_imports.dart';
+import '../chatbot/formatted_chat_text.dart';
 import '../../models/sov_list_model.dart';
 import 'package:RiskSphere/models/role_model.dart' as roleModel;
 import 'package:http/http.dart' as http;
@@ -1264,7 +1265,7 @@ class _MyLocationListState extends State<MyLocationList>
                               Expanded(
                                 child: RepaintBoundary(
                                   child: TabBarView(
-                                    physics: NeverScrollableScrollPhysics(),
+                                    physics: const AlwaysScrollableScrollPhysics(),
                                     controller: _masterTabController,
                                     children: [
                                       Consumer<MyLocationListProvider>(
@@ -1333,61 +1334,81 @@ class _MyLocationListState extends State<MyLocationList>
                       ],
                     ),
                     if (_showOverlay_mylocation) _buildOverlay(),
-                    // Positioned(
-                    //   bottom: 110, // adjust above SpeedDial
-                    //   right: 16,
-                    //   child: GestureDetector(
-                    //     onTap: () {
-                    //       showModalBottomSheet(
-                    //         context: context,
-                    //         isScrollControlled: true,
-                    //         useSafeArea: true,
-                    //         backgroundColor: Colors.transparent,
-                    //         builder: (_) =>
-                    //             _ChatbotBottomSheet(
-                    //               locationId: locationProfileProvider
-                    //                   .locationProfile?.finalAddress
-                    //                   ?.locationId
-                    //                   .toString(),
-                    //               accountId: widget.accountID!,
-                    //               subAccountId: widget.subAccountID!,
-                    //               accountName: widget.accountName,
-                    //               subAccountName: widget.subAccountName,
-                    //             ),
-                    //       );
-                    //     },
-                    //     child: Container(
-                    //       padding:
-                    //       EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                    //       decoration: BoxDecoration(
-                    //         color: Colors.black87,
-                    //         borderRadius: BorderRadius.circular(25),
-                    //         boxShadow: [
-                    //           BoxShadow(
-                    //             color: Colors.black26,
-                    //             blurRadius: 6,
-                    //           ),
-                    //         ],
-                    //       ),
-                    //       child: Row(
-                    //         mainAxisSize: MainAxisSize.min,
-                    //         children: [
-                    //           Text(
-                    //             "Need Help?",
-                    //             style: TextStyle(color: Colors.white),
-                    //           ),
-                    //           SizedBox(width: 8),
-                    //           CircleAvatar(
-                    //             radius: 16,
-                    //             backgroundColor: AppColors.primaryMain,
-                    //             child: Icon(Icons.smart_toy,
-                    //                 color: Colors.white, size: 18),
-                    //           )
-                    //         ],
-                    //       ),
-                    //     ),
-                    //   ),
-                    // ),
+                    Positioned(
+                      bottom: 110, // adjust above SpeedDial
+                      right: 16,
+                      child: GestureDetector(
+                        onTap: () {
+                          final fallbackLocation =
+                              locationProfileProvider.myLocationList.isNotEmpty
+                                  ? locationProfileProvider.myLocationList.first
+                                  : null;
+                          final resolvedAccountName = [
+                            widget.accountName,
+                            fallbackLocation?.accountName ?? "",
+                            fallbackLocation?.finalAddress?.accountName ?? "",
+                            locationProfileProvider
+                                    .locationProfile?.finalAddress?.accountName ??
+                                "",
+                          ].firstWhere((v) => v.trim().isNotEmpty,
+                              orElse: () => "");
+                          final resolvedSubAccountName = [
+                            widget.subAccountName,
+                            fallbackLocation?.subAccountName ?? "",
+                            fallbackLocation?.finalAddress?.subAccountName ?? "",
+                            locationProfileProvider.locationProfile?.finalAddress
+                                    ?.subAccountName ??
+                                "",
+                          ].firstWhere((v) => v.trim().isNotEmpty,
+                              orElse: () => "");
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => _ChatbotBottomSheet(
+                              locationId: locationProfileProvider
+                                  .locationProfile?.finalAddress?.locationId
+                                  .toString(),
+                              accountId: widget.accountID ?? "",
+                              subAccountId: widget.subAccountID ?? "",
+                              accountName: resolvedAccountName,
+                              subAccountName: resolvedSubAccountName,
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding:
+                          EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(25),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "Need Help?",
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              SizedBox(width: 8),
+                              CircleAvatar(
+                                radius: 16,
+                                backgroundColor: AppColors.primaryMain,
+                                child: Icon(Icons.smart_toy,
+                                    color: Colors.white, size: 18),
+                              )
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 endDrawer: Drawer(
@@ -2503,7 +2524,7 @@ class _MyLocationListState extends State<MyLocationList>
           child: RepaintBoundary(
             child: TabBarView(
               controller: _mainTabController,
-              physics: NeverScrollableScrollPhysics(),
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 // First Tab: List View with Nested Tabs
                 Column(
@@ -2581,7 +2602,7 @@ class _MyLocationListState extends State<MyLocationList>
                     Expanded(
                       child: TabBarView(
                         controller: _tabController,
-                        physics: NeverScrollableScrollPhysics(),
+                        physics: const AlwaysScrollableScrollPhysics(),
                         children: [
                           _getLocationListAllUI(),
                           _getLocationListCertifiedUI(),
@@ -8115,6 +8136,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   String? _sessionId;
+  String _userName = "";
   bool _isTyping = false;
   bool _hasText = false;
   bool _showEligibilityButton = true;
@@ -8128,9 +8150,13 @@ class _ChatbotContentState extends State<_ChatbotContent> {
   void initState() {
     super.initState();
     _sessionId = const Uuid().v4();
+    _userName = Provider.of<MyLocationListProvider>(context, listen: false)
+        .resolveChatUserName(context);
+    final greetingPrefix = _userName.trim().isNotEmpty ? "Hi $_userName" : "Hi";
     messages.add({
       "isBot": true,
-      "text": "Hi, I'm RiskBuddy your personalized Assistant.\n\n",
+      "text":
+          "$greetingPrefix, I'm RiskBuddy. I can help you find locations, filter results, and explain scores. Tell me what you're looking for and I'll assist.",
     });
     _controller.addListener(() {
       final hasText = _controller.text.trim().isNotEmpty;
@@ -8158,7 +8184,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
   }
 
   Future<void> _sendMessage() async {
-    if (_controller.text.trim().isEmpty) return;
+    if (_controller.text.trim().isEmpty || _isTyping) return;
     final userMessage = _controller.text.trim();
 
     setState(() {
@@ -8176,11 +8202,13 @@ class _ChatbotContentState extends State<_ChatbotContent> {
       final reply = await provider.sendChatMessage(
         context: context,
         message: userMessage,
+        conversationId: _sessionId,
         isLocationProfile: false,
         accountId: widget.accountId,
         subAccountId: widget.subaccountId,
         accountName: widget.accountName,
         subAccountName: widget.subAccountName,
+        userName: _userName,
       );
 
       debugPrint("BOT REPLY => $reply");
@@ -8287,19 +8315,9 @@ class _ChatbotContentState extends State<_ChatbotContent> {
             itemCount: messages.length + (_isTyping ? 1 : 0),
             itemBuilder: (context, index) {
               if (_isTyping && index == messages.length) {
-                return Align(
+                return const Align(
                   alignment: Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E1E),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Text("...",
-                        style: TextStyle(color: Colors.white)),
-                  ),
+                  child: ChatbotTypingIndicator(),
                 );
               }
 
@@ -8447,81 +8465,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
 }
 
 Widget _buildFormattedText(BuildContext context, String rawText) {
-  final text = rawText.replaceAll('**', '');
-  final lines = text.split('\n');
-  final List<Widget> elements = [];
-
-  for (int i = 0; i < lines.length; i++) {
-    final trimmed = lines[i].trim();
-
-    // Skip lines that are just "4." etc.
-    if (RegExp(r'^\d+\.$').hasMatch(trimmed)) continue;
-
-    if (trimmed.isEmpty) {
-      elements.add(const SizedBox(height: 8));
-      continue;
-    }
-
-    if (trimmed.endsWith(':') && !trimmed.startsWith('*')) {
-      elements.add(Padding(
-        padding: EdgeInsets.only(top: i > 0 ? 8.0 : 0, bottom: 4),
-        child: Text(
-          trimmed,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-            color: AppColors.primaryMain,
-          ),
-        ),
-      ));
-    } else if (trimmed.startsWith('*')) {
-      final bulletText = trimmed.substring(1).trim();
-      elements.add(Padding(
-        padding: const EdgeInsets.only(left: 8, bottom: 3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '• ',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade500,
-              ),
-            ),
-            Expanded(
-              child: Text(
-                bulletText,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ));
-    } else {
-      final isHighRisk =
-          trimmed.contains('Very High') || trimmed.contains('High');
-      elements.add(Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(
-          trimmed,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: isHighRisk ? Colors.white : Colors.white,
-          ),
-        ),
-      ));
-    }
-  }
-
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: elements,
-  );
+  return FormattedChatText(text: rawText);
 }
 
 class _ChatbotBottomSheet extends StatefulWidget {

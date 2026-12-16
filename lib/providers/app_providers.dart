@@ -6,8 +6,11 @@ import 'package:RiskSphere/providers/theme_provider.dart';
 import '../utils/global_imports.dart'; // Contains all provider exports usually
 import 'package:RiskSphere/providers/data_list_parameters.dart';
 
+import 'package:RiskSphere/providers/ai_usage_provider.dart';
+
 class AppProviders {
   static List<SingleChildWidget> get allProviders => [
+        ChangeNotifierProvider(create: (_) => AiUsageProvider()),
         ChangeNotifierProvider(create: (_) => AuthNotifier()),
         ChangeNotifierProvider(create: (_) => ThemeProvider(AppThemes.darkTheme)),
         ChangeNotifierProvider(create: (_) => CompanyProvider()),

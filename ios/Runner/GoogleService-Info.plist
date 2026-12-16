@@ -3,23 +3,21 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>733517635954-u4fmh34dev6cf28ak18hp573djle1h0n.apps.googleusercontent.com</string>
+	<string>686570339375-7ch1pcus6mp4550bb4gneuhfdru8hoeo.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.733517635954-u4fmh34dev6cf28ak18hp573djle1h0n</string>
-	<key>ANDROID_CLIENT_ID</key>
-	<string>733517635954-o5eik7glv6nais1js5csjdaoig49j4a1.apps.googleusercontent.com</string>
+	<string>com.googleusercontent.apps.686570339375-7ch1pcus6mp4550bb4gneuhfdru8hoeo</string>
 	<key>API_KEY</key>
-	<string>AIzaSyANTq11H8jWvLmmFojVIP7j3tfCZ9lUavE</string>
+	<string>AIzaSyAnLyWrelvYXVm7v9sELL2z-7KS2-Wo-R0</string>
 	<key>GCM_SENDER_ID</key>
-	<string>733517635954</string>
+	<string>686570339375</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
 	<string>com.sonofthunder.risksphere</string>
 	<key>PROJECT_ID</key>
-	<string>risksphere-qa</string>
+	<string>risksphere-dev</string>
 	<key>STORAGE_BUCKET</key>
-	<string>risksphere-qa.firebasestorage.app</string>
+	<string>risksphere-dev.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -31,6 +29,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:733517635954:ios:a414de0cd681c5353e7deb</string>
+	<string>1:686570339375:ios:7f9fed329baa251aa19ada</string>
 </dict>
 </plist>

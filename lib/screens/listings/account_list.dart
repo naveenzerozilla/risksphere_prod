@@ -216,6 +216,7 @@ class _AccountListScreenState extends State<AccountListScreen>
               },
             ),
             drawer: CustomDrawer(),
+            bottomNavigationBar: const CustomBottomNavBar(),
             floatingActionButton: _selectedScreen == Screens.accountList
                 ? showCheckbox
                     ? Builder(builder: (contextLocal) {

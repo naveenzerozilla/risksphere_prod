@@ -78,26 +78,39 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
   Future<void> _loadEvents() async {
     setState(() => _isLoadingEvents = true);
     try {
+      final targetId = widget.initialEventId ?? widget.initialEvent?.eventId;
+      final targetName =
+          widget.initialEventName ?? widget.initialEvent?.eventName;
+
+      List<EarthquakeEvent> loadedEvents = [];
+      EarthquakeEvent? match;
+
+      // 1. If targetId is provided, fetch single event API first (/vendor_management/single_event/:eventId)
+      if (targetId != null && targetId.isNotEmpty) {
+        final fetched = await EarthquakeService.fetchEarthquakeEventById(
+          targetId,
+          eventName: targetName,
+        );
+        if (fetched != null) {
+          match = fetched;
+          loadedEvents.add(fetched);
+        }
+      }
+
+      // 2. Fetch all earthquake events
       final events = await EarthquakeService.fetchEarthquakeEvents();
       if (!mounted) return;
 
-      // Ensure uniqueness of eventId
-      final Map<String, EarthquakeEvent> uniqueMap = {};
       for (final e in events) {
-        if (!uniqueMap.containsKey(e.eventId)) {
-          uniqueMap[e.eventId] = e;
+        if (!loadedEvents.any((existing) => existing.eventId == e.eventId)) {
+          loadedEvents.add(e);
         }
       }
-      final loadedEvents = uniqueMap.values.toList();
 
-      final targetId = widget.initialEventId ?? widget.initialEvent?.eventId;
-      final targetName = widget.initialEventName ?? widget.initialEvent?.eventName;
-
-      EarthquakeEvent? match;
-      if (targetId != null && targetId.isNotEmpty) {
+      // 3. Match targetName or targetId if not yet matched
+      if (match == null && targetId != null && targetId.isNotEmpty) {
         for (final e in loadedEvents) {
-          if (e.eventId.toLowerCase() == targetId.toLowerCase() ||
-              e.eventName.toLowerCase().contains(targetId.toLowerCase())) {
+          if (e.eventId.toLowerCase() == targetId.toLowerCase()) {
             match = e;
             break;
           }
@@ -106,18 +119,30 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
 
       if (match == null && targetName != null && targetName.isNotEmpty) {
         for (final e in loadedEvents) {
-          if (e.eventName.toLowerCase().contains(targetName.toLowerCase())) {
+          final eName = e.eventName.toLowerCase();
+          final tName = targetName.toLowerCase();
+          if (eName == tName ||
+              eName.contains(tName) ||
+              tName.contains(eName)) {
             match = e;
             break;
           }
         }
       }
 
+      // 4. Use initialEvent if provided
       match ??= widget.initialEvent;
-      if (match != null && !loadedEvents.any((e) => e.eventId == match!.eventId)) {
+
+      if (match != null &&
+          !loadedEvents.any((e) => e.eventId == match!.eventId)) {
         loadedEvents.insert(0, match);
       }
-      if (match == null && loadedEvents.isNotEmpty) {
+
+      // 5. Only default to loadedEvents.first if NO targetId/targetName was requested
+      if (match == null &&
+          loadedEvents.isNotEmpty &&
+          targetId == null &&
+          targetName == null) {
         match = loadedEvents.first;
       }
 
@@ -138,7 +163,10 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
   Future<void> _selectEvent(EarthquakeEvent event) async {
     setState(() {
       _selectedEvent = event;
-      if (event.latitude != null && event.longitude != null) {
+      if (event.latitude != null &&
+          event.longitude != null &&
+          event.latitude != 0.0 &&
+          event.longitude != 0.0) {
         _mapCenter = LatLng(event.latitude!, event.longitude!);
       }
       _zoomLevel = event.magnitude >= 7.0 ? 6.0 : 7.0;
@@ -147,7 +175,7 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
       _tileOverlays = {};
     });
 
-    // 1. Fetch fresh Earth Engine map URL on demand (Handover spec Section 1 & 4)
+    // 1. Fetch fresh Earth Engine map URL on demand
     await _refreshMapUrl();
 
     // 2. Fetch impacted facilities (if any)
@@ -218,7 +246,13 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
 
     final locs = await EarthquakeService.fetchImpactedLocations(eventId);
     if (mounted && locs.isNotEmpty) {
-      setState(() => _impactedLocations = locs);
+      setState(() {
+        _impactedLocations = locs;
+        if ((event.latitude == null || event.latitude == 0.0) &&
+            locs.first.latitude != 0.0) {
+          _mapCenter = LatLng(locs.first.latitude, locs.first.longitude);
+        }
+      });
       _buildMapVisuals();
     }
   }
@@ -266,7 +300,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
             position: LatLng(loc.latitude, loc.longitude),
             infoWindow: InfoWindow(
               title: loc.locationName,
-              snippet: 'PGA: ${loc.impactScore.toStringAsFixed(3)}g · ${loc.impact}',
+              snippet:
+                  'PGA: ${loc.impactScore.toStringAsFixed(3)}g · ${loc.impact}',
             ),
             icon: BitmapDescriptor.defaultMarkerWithHue(hue),
           ),
@@ -276,7 +311,9 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
 
     // 3. ShakeMap TileOverlay (Earth Engine tiles)
     final tileUrl = event.tileUrl;
-    if (tileUrl != null && tileUrl.isNotEmpty && event.status != 'ASSET_NOT_READY') {
+    if (tileUrl != null &&
+        tileUrl.isNotEmpty &&
+        event.status != 'ASSET_NOT_READY') {
       overlays.add(
         TileOverlay(
           tileOverlayId: TileOverlayId('shakemap_${event.eventId}'),
@@ -291,7 +328,9 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
       _tileOverlays = overlays;
     });
 
-    if (event.latitude != null && event.longitude != null && _mapController != null) {
+    if (event.latitude != null &&
+        event.longitude != null &&
+        _mapController != null) {
       _mapController!.animateCamera(
         CameraUpdate.newLatLngZoom(
           LatLng(event.latitude!, event.longitude!),
@@ -361,10 +400,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
             )
           : Column(
               children: [
-                _buildEventSelectorHeader(),
                 if (_selectedEvent?.status == 'ASSET_NOT_READY')
                   _buildAssetNotReadyBanner(),
-                _buildMapControlHeaderBar(),
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -393,6 +430,7 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
                                 children: [
                                   _buildGoogleMap(),
                                   _buildMapControlsOverlay(),
+                                  _buildMmiLegendBar(),
                                 ],
                               ),
                             ),
@@ -469,7 +507,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
                     child: Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: e.magnitude >= 7.0
                                 ? const Color(0xFFD32F2F)
@@ -492,9 +531,12 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: isSel ? const Color(0xFF64B5F6) : Colors.white,
+                              color: isSel
+                                  ? const Color(0xFF64B5F6)
+                                  : Colors.white,
                               fontSize: 13,
-                              fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                              fontWeight:
+                                  isSel ? FontWeight.bold : FontWeight.normal,
                             ),
                           ),
                         ),
@@ -574,18 +616,22 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
               InkWell(
                 onTap: () => setState(() => _showMap = !_showMap),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Row(
                     children: [
                       Icon(
-                        _showMap ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                        _showMap
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
                         color: Colors.white60,
                         size: 15,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         _showMap ? 'Hide Map' : 'Show Map',
-                        style: const TextStyle(color: Colors.white60, fontSize: 11),
+                        style: const TextStyle(
+                            color: Colors.white60, fontSize: 11),
                       ),
                     ],
                   ),
@@ -595,11 +641,14 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
               InkWell(
                 onTap: () => setState(() => _isMapMaximized = !_isMapMaximized),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Row(
                     children: [
                       Icon(
-                        _isMapMaximized ? Icons.fullscreen_exit : Icons.fullscreen,
+                        _isMapMaximized
+                            ? Icons.fullscreen_exit
+                            : Icons.fullscreen,
                         color: const Color(0xFF64B5F6),
                         size: 16,
                       ),
@@ -647,7 +696,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
           FloatingActionButton.small(
             heroTag: 'eq_map_type',
             backgroundColor: const Color(0xFF1E2024),
-            child: const Icon(Icons.layers_rounded, color: Colors.white, size: 20),
+            child:
+                const Icon(Icons.layers_rounded, color: Colors.white, size: 20),
             onPressed: () {
               setState(() {
                 _currentMapType = _currentMapType == MapType.normal
@@ -660,10 +710,13 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
           FloatingActionButton.small(
             heroTag: 'eq_center',
             backgroundColor: const Color(0xFF1E2024),
-            child: const Icon(Icons.my_location_rounded, color: Color(0xFF64B5F6), size: 18),
+            child: const Icon(Icons.my_location_rounded,
+                color: Color(0xFF64B5F6), size: 18),
             onPressed: () {
               final ev = _selectedEvent;
-              if (ev?.latitude != null && ev?.longitude != null && _mapController != null) {
+              if (ev?.latitude != null &&
+                  ev?.longitude != null &&
+                  _mapController != null) {
                 _mapController!.animateCamera(
                   CameraUpdate.newLatLngZoom(
                     LatLng(ev!.latitude!, ev.longitude!),
@@ -678,8 +731,67 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
     );
   }
 
+  // ─── On-Map MMI Legend Bar ───
+  Widget _buildMmiLegendBar() {
+    final legend = _selectedEvent?.legend ?? EarthquakeService.defaultLegend;
+    final items = legend.where((l) => l.mmi != 'I').toList();
+
+    return Positioned(
+      bottom: 8,
+      left: 8,
+      right: 70,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xCC1E2024),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: items.map((l) {
+              return Container(
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF141619),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: l.color.withValues(alpha: 0.5)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: l.color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      l.mmi,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
   // ─── Tabs Bar ───
   Widget _buildTabBar() {
+    final count = _impactedLocations.where((l) => l.impact.toLowerCase() != 'no').length;
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xFF1E2024),
@@ -687,8 +799,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
       ),
       child: Row(
         children: [
-          _buildTabItem('Overview & Shaking', 0),
-          _buildTabItem('Impacted Facilities (${_impactedLocations.length})', 1),
+          _buildTabItem('Overview', 0),
+          _buildTabItem('Impacted Locations ($count)', 1),
         ],
       ),
     );
@@ -717,7 +829,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
               height: 2.5,
               width: 50,
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFF64B5F6) : Colors.transparent,
+                color:
+                    isSelected ? const Color(0xFF64B5F6) : Colors.transparent,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -741,12 +854,12 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
           _buildMetricsCard(event),
           const SizedBox(height: 16),
 
-          // 2. MMI Intensity Legend Card
-          _buildMmiLegendCard(event.legend),
+          // 2. PGA Classification Impact Card
+          _buildPgaImpactCard(event),
           const SizedBox(height: 16),
 
-          // 3. PGA Classification Impact Card
-          _buildPgaImpactCard(event),
+          // 3. MMI Intensity Legend Card
+          _buildMmiLegendCard(event.legend),
           const SizedBox(height: 16),
 
           // 4. Detection & USGS Reference Card
@@ -759,6 +872,7 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
 
   Widget _buildMetricsCard(EarthquakeEvent event) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF1E2024),
@@ -803,7 +917,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
                     const SizedBox(height: 2),
                     Text(
                       EarthquakeService.formatTimestamp(event.dataSourceDate),
-                      style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      style:
+                          const TextStyle(color: Colors.white54, fontSize: 11),
                     ),
                   ],
                 ),
@@ -813,7 +928,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              _buildMetricTile('Depth', event.depthKm, Icons.vertical_align_bottom_rounded),
+              _buildMetricTile(
+                  'Depth', event.depthKm, Icons.vertical_align_bottom_rounded),
               const SizedBox(width: 12),
               _buildMetricTile(
                 'Magnitude',
@@ -882,6 +998,7 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
     final items = legend.where((l) => l.mmi != 'I').toList();
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF1E2024),
@@ -965,6 +1082,7 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
   // ─── PGA Impact Card ───
   Widget _buildPgaImpactCard(EarthquakeEvent event) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF1E2024),
@@ -998,11 +1116,14 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              _buildImpactLevelChip('High', '≥ 0.215g', const Color(0xFFE53935)),
+              _buildImpactLevelChip(
+                  'High', '≥ 0.215g', const Color(0xFFE53935)),
               const SizedBox(width: 6),
-              _buildImpactLevelChip('Moderate', '0.115–0.215g', const Color(0xFFFB8C00)),
+              _buildImpactLevelChip(
+                  'Moderate', '0.115–0.215g', const Color(0xFFFB8C00)),
               const SizedBox(width: 6),
-              _buildImpactLevelChip('Low', '0.02–0.115g', const Color(0xFFFDD835)),
+              _buildImpactLevelChip(
+                  'Low', '0.02–0.115g', const Color(0xFFFDD835)),
               const SizedBox(width: 6),
               _buildImpactLevelChip('No', '< 0.02g', const Color(0xFF43A047)),
             ],
@@ -1013,7 +1134,22 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
   }
 
   Widget _buildImpactLevelChip(String level, String range, Color color) {
-    final count = _selectedEvent?.impactWiseData[level]?.length ?? 0;
+    int count = 0;
+    if (_selectedEvent?.impactWiseData.containsKey(level) == true &&
+        _selectedEvent!.impactWiseData[level]!.isNotEmpty) {
+      count = _selectedEvent!.impactWiseData[level]?.length ?? 0;
+    } else {
+      count = _impactedLocations.where((loc) {
+        final l = loc.impact.toLowerCase();
+        final req = level.toLowerCase();
+        if (req == 'high') return l == 'high';
+        if (req == 'moderate') return l == 'moderate' || l == 'mod';
+        if (req == 'low') return l == 'low';
+        if (req == 'no') return l == 'no';
+        return false;
+      }).length;
+    }
+
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1051,9 +1187,10 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
     );
   }
 
-  // ─── Details & USGS Link Card ───
+  // ─── Details Card ───
   Widget _buildDetailsCard(EarthquakeEvent event) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF1E2024),
@@ -1077,27 +1214,9 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
           _buildDetailRow('Pipeline Status', event.status),
           _buildDetailRow(
             'Origin Time (UTC)',
-            event.dataSourceDateRaw ?? event.dataSourceDate?.toIso8601String() ?? '—',
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1976D2),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              icon: const Icon(Icons.open_in_new_rounded, size: 16),
-              label: const Text(
-                'Open USGS Event Page',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-              ),
-              onPressed: () => _openUsgsPage(event.usgsUrl),
-            ),
+            event.dataSourceDateRaw ??
+                event.dataSourceDate?.toIso8601String() ??
+                '—',
           ),
         ],
       ),
@@ -1110,7 +1229,8 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.white38, fontSize: 12)),
+          Text(label,
+              style: const TextStyle(color: Colors.white38, fontSize: 12)),
           Flexible(
             child: Text(
               value,
@@ -1129,149 +1249,215 @@ class _EarthquakeScreenState extends State<EarthquakeScreen> {
   }
 
   // ─── TAB 1: IMPACTED FACILITIES ───
+  String _impactFilter = 'all';
+
   Widget _buildImpactedFacilitiesTab() {
-    final filtered = _impactedLocations.where((loc) {
-      if (_locationSearchQuery.isEmpty) return true;
-      return loc.locationName.toLowerCase().contains(_locationSearchQuery.toLowerCase()) ||
-          loc.address.toLowerCase().contains(_locationSearchQuery.toLowerCase());
+    final filteredLocations = _impactedLocations.where((loc) {
+      if (loc.impact.toLowerCase() == 'no') return false; // Skip "No" class per spec!
+      if (_impactFilter != 'all') {
+        final lvl = loc.impact.toLowerCase();
+        if (_impactFilter == 'high' && lvl != 'high') return false;
+        if (_impactFilter == 'moderate' && lvl != 'moderate' && lvl != 'mod') return false;
+        if (_impactFilter == 'low' && lvl != 'low') return false;
+      }
+      return true;
     }).toList();
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Container(
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E2024),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: TextField(
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: 'Search impacted facilities / SOVs...',
-                hintStyle: TextStyle(color: Colors.white38, fontSize: 12),
-                prefixIcon: Icon(Icons.search, color: Colors.white38, size: 18),
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(vertical: 10),
-              ),
-              onChanged: (val) {
-                setState(() => _locationSearchQuery = val);
-              },
-            ),
-          ),
-        ),
-        Expanded(
-          child: filtered.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No impacted customer facilities found for this earthquake.',
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final loc = filtered[index];
-                    final color = EarthquakeService.pgaColors[loc.impact] ?? Colors.green;
+    final impactedCountText = '${_impactedLocations.where((l) => l.impact.toLowerCase() != 'no').length}';
 
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      color: const Color(0xFF1E2024),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-                      ),
-                      child: InkWell(
-                        onTap: () {
-                          if (loc.latitude != 0.0 && loc.longitude != 0.0 && _mapController != null) {
-                            _mapController!.animateCamera(
-                              CameraUpdate.newLatLngZoom(
-                                LatLng(loc.latitude, loc.longitude),
-                                12.0,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E2024),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Impacted locations',
+                  style: TextStyle(
+                    color: Color(0xFF64B5F6),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  '$impactedCountText locations · click a row to view',
+                  style: const TextStyle(color: Colors.white38, fontSize: 11),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // Filter Toggle Chips: All | High | Mod | Low in a single horizontal row
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildEqImpactFilterChip('all', 'All'),
+                  const SizedBox(width: 6),
+                  _buildEqImpactFilterChip('high', 'High'),
+                  const SizedBox(width: 6),
+                  _buildEqImpactFilterChip('moderate', 'Mod'),
+                  const SizedBox(width: 6),
+                  _buildEqImpactFilterChip('low', 'Low'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (filteredLocations.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: Text(
+                    'No impacted customer facilities found',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              )
+            else
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: filteredLocations.length,
+                itemBuilder: (context, index) {
+                  final loc = filteredLocations[index];
+                  final Color color = EarthquakeService.pgaColors[loc.impact] ?? Colors.green;
+
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    color: const Color(0xFF141619),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+                    ),
+                    child: InkWell(
+                      onTap: () {
+                        if (loc.latitude != 0.0 && loc.longitude != 0.0 && _mapController != null) {
+                          _mapController!.animateCamera(
+                            CameraUpdate.newLatLngZoom(
+                              LatLng(loc.latitude, loc.longitude),
+                              12.0,
+                            ),
+                          );
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        child: Row(
+                          children: [
+                            Text(
+                              '${index + 1}',
+                              style: const TextStyle(
+                                color: Colors.white38,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
                               ),
-                            );
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.2),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: color, width: 1.5),
-                                ),
-                                child: Icon(Icons.business_rounded, color: color, size: 18),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    loc.locationName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  if (loc.address.isNotEmpty)
                                     Text(
-                                      loc.locationName,
+                                      loc.address,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white38,
+                                        fontSize: 10,
                                       ),
                                     ),
-                                    if (loc.address.isNotEmpty) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        loc.address,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white54,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 6),
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: color.withValues(alpha: 0.2),
-                                            borderRadius: BorderRadius.circular(4),
-                                            border: Border.all(color: color, width: 0.8),
-                                          ),
-                                          child: Text(
-                                            'PGA: ${loc.impactScore.toStringAsFixed(3)}g · ${loc.impact}',
-                                            style: TextStyle(
-                                              color: color,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              loc.impactScore > 0
+                                  ? '${loc.impactScore.toStringAsFixed(3)} g'
+                                  : '—',
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontSize: 11,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: color, width: 0.8),
+                              ),
+                              child: Text(
+                                loc.impact,
+                                style: TextStyle(
+                                  color: color,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildEqImpactFilterChip(String key, String label) {
+    final isSelected = _impactFilter == key;
+    return InkWell(
+      onTap: () => setState(() => _impactFilter = key),
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? const Color(0xFF64B5F6).withValues(alpha: 0.2)
+              : const Color(0xFF141619),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: isSelected ? const Color(0xFF64B5F6) : Colors.white12,
+            width: isSelected ? 1.2 : 0.8,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? const Color(0xFF64B5F6) : Colors.white54,
+            fontSize: 10,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ),
     );
   }
 }

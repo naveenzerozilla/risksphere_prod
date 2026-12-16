@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants/enums.dart';
 import '../../design_system/components/custom_appbar.dart';
+import '../../design_system/components/custom_bottom_navbar.dart';
 import '../../design_system/components/custom_button.dart';
 import '../../design_system/components/custom_drawer.dart';
 import '../../design_system/primitives/app_colors.dart';
@@ -338,6 +339,7 @@ class _LocationListState extends State<LocationList>
               },
             ),
             drawer: CustomDrawer(),
+            bottomNavigationBar: const CustomBottomNavBar(),
             floatingActionButton: Builder(builder: (contextLocal) {
               return Column(
                 mainAxisSize: MainAxisSize.min,

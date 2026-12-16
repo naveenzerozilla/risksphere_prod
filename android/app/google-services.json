@@ -1,48 +1,41 @@
 {
   "project_info": {
-    "project_number": "733517635954",
-    "project_id": "risksphere-qa",
-    "storage_bucket": "risksphere-qa.firebasestorage.app"
+    "project_number": "686570339375",
+    "project_id": "risksphere-dev",
+    "storage_bucket": "risksphere-dev.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:733517635954:android:24b7f1816d68861d3e7deb",
+        "mobilesdk_app_id": "1:686570339375:android:54658230d4d04113a19ada",
         "android_client_info": {
           "package_name": "com.risksphere.green"
         }
       },
       "oauth_client": [
         {
-          "client_id": "733517635954-o5eik7glv6nais1js5csjdaoig49j4a1.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.risksphere.green",
-            "certificate_hash": "e3017ed8954f0cfc56e8056ef2eb9d3e1baeab31"
-          }
-        },
-        {
-          "client_id": "733517635954-chitpo2r6uilu6gma1pg1qrlfotj66es.apps.googleusercontent.com",
+          "client_id": "686570339375-gt6i5jcd9j07d9chba8vpe8g12m16usv.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyDqMmwmmcz2uZGVmX9-FxhmMmgO6v0j1K4"
+          "current_key": "AIzaSyDQvRf7jmkB0xvgWY-pdfLKKb6P3FU_Hvo"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "733517635954-chitpo2r6uilu6gma1pg1qrlfotj66es.apps.googleusercontent.com",
+              "client_id": "686570339375-gt6i5jcd9j07d9chba8vpe8g12m16usv.apps.googleusercontent.com",
               "client_type": 3
             },
             {
-              "client_id": "733517635954-u4fmh34dev6cf28ak18hp573djle1h0n.apps.googleusercontent.com",
+              "client_id": "686570339375-7ch1pcus6mp4550bb4gneuhfdru8hoeo.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.sonofthunder.risksphere"
+                "bundle_id": "com.sonofthunder.risksphere",
+                "app_store_id": "6748542499"
               }
             }
           ]

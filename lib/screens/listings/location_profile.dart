@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:RiskSphere/models/hazard_data.dart';
 import 'package:RiskSphere/providers/custom_tile_providers.dart';
 import 'package:RiskSphere/providers/custom_tile_providers_main_hazards.dart';
+import 'package:RiskSphere/screens/chatbot/formatted_chat_text.dart';
 import 'package:RiskSphere/screens/listings/account_list.dart';
 import 'package:RiskSphere/screens/listings/sub_account_list.dart';
 import 'package:RiskSphere/screens/listings/widgets/data_tab.dart';
@@ -1771,7 +1772,7 @@ class _LocationProfileState extends State<LocationProfile>
                                               child: TabBarView(
                                                 controller: _tabController,
                                                 physics:
-                                                NeverScrollableScrollPhysics(),
+                                                    const AlwaysScrollableScrollPhysics(),
                                                 children: [
                                                   _geocodingScore(),
                                                   Consumer<
@@ -1934,55 +1935,76 @@ class _LocationProfileState extends State<LocationProfile>
                           child: _locationProfileBody(),
                         ),
                       if (_selectedMarker != null) _buildCustomInfoWindow(),
-                      // Positioned(
-                      //   bottom: 70, // adjust above SpeedDial
-                      //   right: 16,
-                      //   child: GestureDetector(
-                      //     onTap: () {
-                      //       showModalBottomSheet(
-                      //         context: context,
-                      //         isScrollControlled: true,
-                      //         useSafeArea: true,
-                      //         backgroundColor: Colors.transparent,
-                      //         builder: (_) => _ChatbotBottomSheet(
-                      //           locationId: locationProfileProvider
-                      //               .locationProfile?.finalAddress?.locationId
-                      //               .toString(),
-                      //         ),
-                      //       );
-                      //     },
-                      //     child: Container(
-                      //       padding:
-                      //           EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      //       decoration: BoxDecoration(
-                      //         color: Colors.black87,
-                      //         borderRadius: BorderRadius.circular(25),
-                      //         boxShadow: [
-                      //           BoxShadow(
-                      //             color: Colors.black26,
-                      //             blurRadius: 6,
-                      //           ),
-                      //         ],
-                      //       ),
-                      //       child: Row(
-                      //         mainAxisSize: MainAxisSize.min,
-                      //         children: [
-                      //           Text(
-                      //             "Need Help?",
-                      //             style: TextStyle(color: Colors.white),
-                      //           ),
-                      //           SizedBox(width: 8),
-                      //           CircleAvatar(
-                      //             radius: 16,
-                      //             backgroundColor: AppColors.primaryMain,
-                      //             child: Icon(Icons.smart_toy,
-                      //                 color: Colors.white, size: 18),
-                      //           )
-                      //         ],
-                      //       ),
-                      //     ),
-                      //   ),
-                      // ),
+                      Positioned(
+                        bottom: 70, // adjust above SpeedDial
+                        right: 16,
+                        child: GestureDetector(
+                          onTap: () {
+                            final finalAddress = locationProfileProvider
+                                .locationProfile?.finalAddress;
+                            final resolvedLocationId =
+                                (finalAddress?.locationId ??
+                                        widget.locationId ??
+                                        "")
+                                    .toString();
+                            final resolvedAccountName = [
+                              finalAddress?.accountName ?? "",
+                              widget.accountName,
+                            ].firstWhere(
+                              (v) => v.trim().isNotEmpty,
+                              orElse: () => "",
+                            );
+                            final resolvedLocationName = [
+                              finalAddress?.locationName ?? "",
+                              widget.locationName ?? "",
+                            ].firstWhere(
+                              (v) => v.trim().isNotEmpty,
+                              orElse: () => "",
+                            );
+                            showModalBottomSheet(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) => _ChatbotBottomSheet(
+                                locationId: resolvedLocationId,
+                                accountName: resolvedAccountName,
+                                locationName: resolvedLocationName,
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding:
+                                EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(25),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  "Need Help?",
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                                SizedBox(width: 8),
+                                CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor: AppColors.primaryMain,
+                                  child: Icon(Icons.smart_toy,
+                                      color: Colors.white, size: 18),
+                                )
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   );
                 }),
@@ -2411,7 +2433,7 @@ class _LocationProfileState extends State<LocationProfile>
                               ),
                               child: RepaintBoundary(
                                 child: TabBarView(
-                                  physics: NeverScrollableScrollPhysics(),
+                                  physics: const AlwaysScrollableScrollPhysics(),
                                   children: [
                                     _campusWidget(),
                                     _mediaImageWidget(),
@@ -6732,8 +6754,14 @@ class _LocationProfileState extends State<LocationProfile>
 
 class _ChatbotContent extends StatefulWidget {
   final String? locationId;
+  final String? accountName;
+  final String? locationName;
 
-  const _ChatbotContent({this.locationId});
+  const _ChatbotContent({
+    this.locationId,
+    this.accountName,
+    this.locationName,
+  });
 
   @override
   State<_ChatbotContent> createState() => _ChatbotContentState();
@@ -6790,9 +6818,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
   }
 
   Future<void> _sendMessage() async {
-    if (_controller.text
-        .trim()
-        .isEmpty) return;
+    if (_controller.text.trim().isEmpty || _isTyping) return;
     final userMessage = _controller.text.trim();
 
     setState(() {
@@ -6807,11 +6833,27 @@ class _ChatbotContentState extends State<_ChatbotContent> {
     Provider.of<MyLocationListProvider>(context, listen: false);
 
     try {
+      final finalAddress = provider.locationProfile?.finalAddress;
+      final resolvedLocationId =
+          (widget.locationId != null && widget.locationId!.trim().isNotEmpty)
+              ? widget.locationId!.trim()
+              : (finalAddress?.locationId?.toString() ?? "");
+      final resolvedAccountName =
+          (widget.accountName != null && widget.accountName!.trim().isNotEmpty)
+              ? widget.accountName!.trim()
+              : (finalAddress?.accountName ?? "");
+      final resolvedLocationName = (widget.locationName != null &&
+              widget.locationName!.trim().isNotEmpty)
+          ? widget.locationName!.trim()
+          : (finalAddress?.locationName ?? "");
+
       final reply = await provider.sendChatMessageProfile(
         context: context,
         message: userMessage,
-        locationId: widget.locationId,
-        accountName: provider.locationProfile?.finalAddress?.accountName,
+        conversationId: _sessionId,
+        locationId: resolvedLocationId,
+        accountName: resolvedAccountName,
+        locationName: resolvedLocationName,
         isLocationProfile: true,
       );
       // final reply = await provider.sendChatMessage(
@@ -6928,19 +6970,9 @@ class _ChatbotContentState extends State<_ChatbotContent> {
             itemCount: messages.length + (_isTyping ? 1 : 0),
             itemBuilder: (context, index) {
               if (_isTyping && index == messages.length) {
-                return Align(
+                return const Align(
                   alignment: Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E1E),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Text("...",
-                        style: TextStyle(color: Colors.white)),
-                  ),
+                  child: ChatbotTypingIndicator(),
                 );
               }
 
@@ -7091,87 +7123,19 @@ class _ChatbotContentState extends State<_ChatbotContent> {
 }
 
 Widget _buildFormattedText(BuildContext context, String rawText) {
-  final text = rawText.replaceAll('**', '');
-  final lines = text.split('\n');
-  final List<Widget> elements = [];
-
-  for (int i = 0; i < lines.length; i++) {
-    final trimmed = lines[i].trim();
-
-    // Skip lines that are just "4." etc.
-    if (RegExp(r'^\d+\.$').hasMatch(trimmed)) continue;
-
-    if (trimmed.isEmpty) {
-      elements.add(const SizedBox(height: 8));
-      continue;
-    }
-
-    if (trimmed.endsWith(':') && !trimmed.startsWith('*')) {
-      elements.add(Padding(
-        padding: EdgeInsets.only(top: i > 0 ? 8.0 : 0, bottom: 4),
-        child: Text(
-          trimmed,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-            color: AppColors.primaryMain,
-          ),
-        ),
-      ));
-    } else if (trimmed.startsWith('*')) {
-      final bulletText = trimmed.substring(1).trim();
-      elements.add(Padding(
-        padding: const EdgeInsets.only(left: 8, bottom: 3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '• ',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade500,
-              ),
-            ),
-            Expanded(
-              child: Text(
-                bulletText,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ));
-    } else {
-      final isHighRisk =
-          trimmed.contains('Very High') || trimmed.contains('High');
-      elements.add(Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(
-          trimmed,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: isHighRisk ? Colors.white : Colors.white,
-          ),
-        ),
-      ));
-    }
-  }
-
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: elements,
-  );
+  return FormattedChatText(text: rawText);
 }
 
 class _ChatbotBottomSheet extends StatefulWidget {
   final String? locationId;
+  final String? accountName;
+  final String? locationName;
 
-  const _ChatbotBottomSheet({this.locationId});
+  const _ChatbotBottomSheet({
+    this.locationId,
+    this.accountName,
+    this.locationName,
+  });
 
   @override
   State<_ChatbotBottomSheet> createState() => _ChatbotBottomSheetState();
@@ -7227,7 +7191,11 @@ class _ChatbotBottomSheetState extends State<_ChatbotBottomSheet> {
               ),
             ),
             Expanded(
-              child: _ChatbotContent(locationId: widget.locationId),
+              child: _ChatbotContent(
+                locationId: widget.locationId,
+                accountName: widget.accountName,
+                locationName: widget.locationName,
+              ),
             ),
           ],
         ),

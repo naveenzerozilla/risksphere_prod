@@ -1,7 +1,9 @@
 import 'dart:developer';
 import 'dart:io';
+import 'package:RiskSphere/providers/user_profile_provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:RiskSphere/design_system/primitives/custom_typography.dart';
@@ -23,6 +25,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../service/firestore_service.dart';
+import '../service/shared_preference_service.dart';
 
 MyLocationModel parseLocationModel(Map<String, dynamic> json) {
   return MyLocationModel.fromJson(json);
@@ -225,7 +228,6 @@ class MyLocationListProvider with ChangeNotifier {
     String accountId,
     String subAccountId,
   ) async {
-
     try {
       isLoading = true;
       notifyListeners();
@@ -2305,11 +2307,50 @@ class MyLocationListProvider with ChangeNotifier {
     }
   }
 
+  String _extractChatbotReply(dynamic jsonResponse) {
+    if (jsonResponse is! Map) return "No response";
+
+    final directText = jsonResponse["text"]?.toString();
+    if (directText != null && directText.trim().isNotEmpty) {
+      return directText;
+    }
+
+    final fullData = jsonResponse["fullData"];
+    if (fullData is Map) {
+      final fullDataText = fullData["text"]?.toString();
+      if (fullDataText != null && fullDataText.trim().isNotEmpty) {
+        return fullDataText;
+      }
+
+      final diagMessages = fullData["diagnosticInfo"]?["messages"];
+      if (diagMessages is List && diagMessages.isNotEmpty) {
+        final lastMessage = diagMessages.last;
+        if (lastMessage is Map) {
+          final chunks = lastMessage["chunks"];
+          if (chunks is List && chunks.isNotEmpty) {
+            final chunkText = chunks
+                .whereType<Map>()
+                .map((c) => c["text"]?.toString() ?? "")
+                .where((t) => t.trim().isNotEmpty)
+                .join();
+            if (chunkText.isNotEmpty) {
+              return chunkText;
+            }
+          }
+        }
+      }
+    }
+
+    return "No response";
+  }
+
   Future<String?> sendChatMessageProfile({
     required BuildContext context,
     required String message,
+    String? conversationId,
     String? locationId,
     String? accountName,
+    String? locationName,
     bool isLocationProfile = false,
   }) async {
     try {
@@ -2319,22 +2360,29 @@ class MyLocationListProvider with ChangeNotifier {
         "Content-Type": "application/json",
       });
 
-      var url = Uri.parse("${AppConstant.Fetch_purchase}");
+      var url = Uri.parse(AppConstant.Fetch_location_profile_chatbot);
 
       final Map<String, dynamic> contextData = isLocationProfile
           ? {
-              "account_name": accountName,
-              "location_id": locationId,
+              "location_id": locationId ?? "",
+              "account_name": accountName ?? "",
+              "location_name": locationName ?? "",
             }
           : {
               "account_id": "accountId",
               "sub_account_id": "subAccountId",
             };
 
-      var body = jsonEncode({
+      final Map<String, dynamic> payload = {
         "message": message,
         "context": contextData,
-      });
+      };
+
+      if (conversationId != null && conversationId.isNotEmpty) {
+        payload["conversation_id"] = conversationId;
+      }
+
+      var body = jsonEncode(payload);
 
       var response = await http.post(
         url,
@@ -2344,12 +2392,7 @@ class MyLocationListProvider with ChangeNotifier {
 
       if (response.statusCode == 200) {
         final jsonResponse = json.decode(response.body);
-
-        return jsonResponse["text"] ??
-            jsonResponse["fullData"]?["text"] ??
-            jsonResponse["fullData"]?["diagnosticInfo"]?["messages"]
-                ?.last?["chunks"]?[0]?["text"] ??
-            "No response";
+        return _extractChatbotReply(jsonResponse);
       }
 
       return "Failed to get response";
@@ -2359,25 +2402,57 @@ class MyLocationListProvider with ChangeNotifier {
     }
   }
 
+  /// Resolves the active user's display name for chatbot greetings and context.
+  String resolveChatUserName(BuildContext context) {
+    try {
+      final userProfile =
+          Provider.of<UserProfileProvider>(context, listen: false);
+      final candidates = [
+        userProfile.userData.name?.toString(),
+        userProfile.userData.displayName?.toString(),
+        userProfile.userData.username,
+        FirebaseAuth.instance.currentUser?.displayName,
+      ];
+      for (final candidate in candidates) {
+        if (candidate != null && candidate.trim().isNotEmpty) {
+          return candidate.trim();
+        }
+      }
+    } catch (_) {
+      final displayName = FirebaseAuth.instance.currentUser?.displayName;
+      if (displayName != null && displayName.trim().isNotEmpty) {
+        return displayName.trim();
+      }
+    }
+    return "";
+  }
+
   Future<String?> sendChatMessage({
     required BuildContext context,
     required String message,
+    String? conversationId,
     String? locationId,
     String? locationName,
     String? accountId,
     String? subAccountId,
     String? accountName,
     String? subAccountName,
+    String? userName,
     bool isLocationProfile = false,
   }) async {
     try {
+      final resolvedUserName =
+          (userName != null && userName.trim().isNotEmpty)
+              ? userName.trim()
+              : resolveChatUserName(context);
+
       var headers = await CommonHeaders.createHeaders();
 
       headers.addAll({
         "Content-Type": "application/json",
       });
 
-      var url = Uri.parse("${AppConstant.Fetch_purchase}/sub_account");
+      var url = Uri.parse(AppConstant.Fetch_sub_account_chatbot);
 
       final Map<String, dynamic> contextData = isLocationProfile
           ? {
@@ -2386,14 +2461,23 @@ class MyLocationListProvider with ChangeNotifier {
               "sub_account_name": subAccountName,
             }
           : {
-              "account_id": accountId,
-              "sub_account_id": subAccountId,
+              "account_id": accountId ?? "",
+              "sub_account_id": subAccountId ?? "",
+              "account_name": accountName ?? "",
+              "sub_account_name": subAccountName ?? "",
+              "user_name": resolvedUserName,
             };
 
-      var body = jsonEncode({
+      final Map<String, dynamic> payload = {
         "message": message,
         "context": contextData,
-      });
+      };
+
+      if (conversationId != null && conversationId.isNotEmpty) {
+        payload["conversation_id"] = conversationId;
+      }
+
+      var body = jsonEncode(payload);
 
       var response = await http.post(
         url,
@@ -2403,12 +2487,7 @@ class MyLocationListProvider with ChangeNotifier {
 
       if (response.statusCode == 200) {
         final jsonResponse = json.decode(response.body);
-
-        return jsonResponse["text"] ??
-            jsonResponse["fullData"]?["text"] ??
-            jsonResponse["fullData"]?["diagnosticInfo"]?["messages"]
-                ?.last?["chunks"]?[0]?["text"] ??
-            "No response";
+        return _extractChatbotReply(jsonResponse);
       }
 
       return "Failed to get response";
@@ -2421,7 +2500,8 @@ class MyLocationListProvider with ChangeNotifier {
   Future<String?> sendChatDashboardMessage({
     required BuildContext context,
     required String message,
-    required String page,
+    String? conversationId,
+    String? page,
   }) async {
     try {
       var headers = await CommonHeaders.createHeaders();
@@ -2430,14 +2510,25 @@ class MyLocationListProvider with ChangeNotifier {
         "Content-Type": "application/json",
       });
 
-      var url = Uri.parse("${AppConstant.Fetch_purchase}");
+      var url = Uri.parse(AppConstant.Fetch_dashboard_chatbot);
 
-      final Map<String, dynamic> contextData = {"page": "dashboard"};
+      String userName = resolveChatUserName(context);
 
-      var body = jsonEncode({
+      final Map<String, dynamic> contextData = {
+        "user_name": userName,
+        "page": page ?? "dashboard",
+      };
+
+      final Map<String, dynamic> payload = {
         "message": message,
         "context": contextData,
-      });
+      };
+
+      if (conversationId != null && conversationId.isNotEmpty) {
+        payload["conversation_id"] = conversationId;
+      }
+
+      var body = jsonEncode(payload);
 
       var response = await http.post(
         url,
@@ -2447,12 +2538,7 @@ class MyLocationListProvider with ChangeNotifier {
 
       if (response.statusCode == 200) {
         final jsonResponse = json.decode(response.body);
-
-        return jsonResponse["text"] ??
-            jsonResponse["fullData"]?["text"] ??
-            jsonResponse["fullData"]?["diagnosticInfo"]?["messages"]
-                ?.last?["chunks"]?[0]?["text"] ??
-            "No response";
+        return _extractChatbotReply(jsonResponse);
       }
 
       return "Failed to get response";
@@ -2465,8 +2551,8 @@ class MyLocationListProvider with ChangeNotifier {
   Future<String?> sendChatPurchaseMessage({
     required BuildContext context,
     required String message,
-
-    // Location Profile
+    String? conversationId,
+    int cartItemCount = 0,
     String? locationId,
     String? locationName,
   }) async {
@@ -2479,12 +2565,53 @@ class MyLocationListProvider with ChangeNotifier {
 
       var url = Uri.parse("${AppConstant.Fetch_purchase_chatbot}");
 
-      final Map<String, dynamic> contextData = {"page": "purchase"};
+      String userName = "";
+      String userEmail = "";
+      String isIndividual = "true";
+      String availableCredits = "0";
 
-      var body = jsonEncode({
+      try {
+        final userProfile =
+            Provider.of<UserProfileProvider>(context, listen: false);
+        userName = userProfile.userData.name ??
+            FirebaseAuth.instance.currentUser?.displayName ??
+            "";
+        if (userName.trim().isEmpty) {
+          userName = resolveChatUserName(context);
+        }
+        userEmail = userProfile.userData.email ??
+            FirebaseAuth.instance.currentUser?.email ??
+            "";
+        isIndividual = (userProfile.userData.isIndividual ?? true).toString();
+      } catch (_) {
+        userName = resolveChatUserName(context);
+        userEmail = FirebaseAuth.instance.currentUser?.email ?? "";
+      }
+
+      try {
+        availableCredits =
+            (await SharedPreferenceService.getUserLicense() ?? "0").toString();
+      } catch (_) {}
+
+      final Map<String, dynamic> contextData = {
+        "user_name": userName,
+        "user_email": userEmail,
+        "is_individual": isIndividual,
+        "available_location_credits": availableCredits,
+        "cart_item_count": cartItemCount.toString(),
+        "page": "purchase",
+      };
+
+      final Map<String, dynamic> payload = {
         "message": message,
         "context": contextData,
-      });
+      };
+
+      if (conversationId != null && conversationId.isNotEmpty) {
+        payload["conversation_id"] = conversationId;
+      }
+
+      var body = jsonEncode(payload);
 
       var response = await http.post(
         url,
@@ -2494,12 +2621,61 @@ class MyLocationListProvider with ChangeNotifier {
 
       if (response.statusCode == 200) {
         final jsonResponse = json.decode(response.body);
+        return _extractChatbotReply(jsonResponse);
+      }
 
-        return jsonResponse["text"] ??
-            jsonResponse["fullData"]?["text"] ??
-            jsonResponse["fullData"]?["diagnosticInfo"]?["messages"]
-                ?.last?["chunks"]?[0]?["text"] ??
-            "No response";
+      return "Failed to get response";
+    } catch (e) {
+      debugPrint("Chatbot Error: $e");
+      return "Something went wrong";
+    }
+  }
+
+  Future<String?> sendChatMonitoringSovMessage({
+    required BuildContext context,
+    required String message,
+    String? conversationId,
+    String? monitoringSovId,
+    String? eventType,
+  }) async {
+    try {
+      var headers = await CommonHeaders.createHeaders();
+
+      headers.addAll({
+        "Content-Type": "application/json",
+      });
+
+      var url = Uri.parse(AppConstant.Fetch_monitoring_sov_chatbot);
+
+      String userName = resolveChatUserName(context);
+
+      final Map<String, dynamic> contextData = {
+        "monitoring_sov_id": monitoringSovId ?? "",
+        "event_type": eventType ?? "",
+        "user_name": userName,
+        "page": "monitoringsov",
+      };
+
+      final Map<String, dynamic> payload = {
+        "message": message,
+        "context": contextData,
+      };
+
+      if (conversationId != null && conversationId.isNotEmpty) {
+        payload["conversation_id"] = conversationId;
+      }
+
+      var body = jsonEncode(payload);
+
+      var response = await http.post(
+        url,
+        headers: headers,
+        body: body,
+      );
+
+      if (response.statusCode == 200) {
+        final jsonResponse = json.decode(response.body);
+        return _extractChatbotReply(jsonResponse);
       }
 
       return "Failed to get response";

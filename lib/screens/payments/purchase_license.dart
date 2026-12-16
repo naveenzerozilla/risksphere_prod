@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../design_system/repo/constants.dart';
 import '../../utils/global_imports.dart';
+import '../chatbot/formatted_chat_text.dart';
 import 'package:RiskSphere/models/PricingModel.dart';
 import 'package:RiskSphere/screens/payments/pricing_summary.dart';
 import '../../utils/readmoreWidget.dart';
@@ -434,7 +435,51 @@ class _PurchaseLicensePageState extends State<PurchaseLicensePage>
                               );
                   },
                 ),
-
+                Positioned(
+                  bottom: 20,
+                  right: 16,
+                  child: GestureDetector(
+                    onTap: () {
+                      showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => _ChatbotBottomSheet(),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black87,
+                        borderRadius: BorderRadius.circular(25),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            "Need Help?",
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          const SizedBox(width: 8),
+                          CircleAvatar(
+                            radius: 16,
+                            backgroundColor: AppColors.primaryMain,
+                            child: const Icon(Icons.smart_toy,
+                                color: Colors.white, size: 18),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -2571,6 +2616,7 @@ class _ChatbotContentState extends State<_ChatbotContent> {
       final reply = await provider.sendChatPurchaseMessage(
         context: context,
         message: userMessage,
+        conversationId: _sessionId,
       );
 
       debugPrint("BOT REPLY => $reply");
@@ -2676,19 +2722,9 @@ class _ChatbotContentState extends State<_ChatbotContent> {
             itemCount: messages.length + (_isTyping ? 1 : 0),
             itemBuilder: (context, index) {
               if (_isTyping && index == messages.length) {
-                return Align(
+                return const Align(
                   alignment: Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E1E),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Text("...",
-                        style: TextStyle(color: Colors.white)),
-                  ),
+                  child: ChatbotTypingIndicator(),
                 );
               }
 
@@ -2781,79 +2817,5 @@ class _ChatbotContentState extends State<_ChatbotContent> {
 }
 
 Widget _buildFormattedText(BuildContext context, String rawText) {
-  final text = rawText.replaceAll('**', '');
-  final lines = text.split('\n');
-  final List<Widget> elements = [];
-
-  for (int i = 0; i < lines.length; i++) {
-    final trimmed = lines[i].trim();
-
-    // Skip lines that are just "4." etc.
-    if (RegExp(r'^\d+\.$').hasMatch(trimmed)) continue;
-
-    if (trimmed.isEmpty) {
-      elements.add(const SizedBox(height: 8));
-      continue;
-    }
-
-    if (trimmed.endsWith(':') && !trimmed.startsWith('*')) {
-      elements.add(Padding(
-        padding: EdgeInsets.only(top: i > 0 ? 8.0 : 0, bottom: 4),
-        child: Text(
-          trimmed,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-            color: AppColors.primaryMain,
-          ),
-        ),
-      ));
-    } else if (trimmed.startsWith('*')) {
-      final bulletText = trimmed.substring(1).trim();
-      elements.add(Padding(
-        padding: const EdgeInsets.only(left: 8, bottom: 3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '• ',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade500,
-              ),
-            ),
-            Expanded(
-              child: Text(
-                bulletText,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ));
-    } else {
-      final isHighRisk =
-          trimmed.contains('Very High') || trimmed.contains('High');
-      elements.add(Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(
-          trimmed,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: isHighRisk ? Colors.white : Colors.white,
-          ),
-        ),
-      ));
-    }
-  }
-
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: elements,
-  );
+  return FormattedChatText(text: rawText);
 }

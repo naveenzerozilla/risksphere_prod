@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:RiskSphere/design_system/primitives/app_colors.dart';
 import 'package:RiskSphere/providers/user_profile_provider.dart';
 import 'package:provider/provider.dart';
@@ -63,15 +64,7 @@ class SubscriptionCard extends StatelessWidget {
                 Container(
                   alignment: Alignment.center,
                   padding: EdgeInsets.all(CustomSpacing.two),
-                  child: CachedNetworkImage(
-                    imageUrl: iconPath,
-                    alignment: Alignment.center,
-                    fit: BoxFit.contain,
-                    height: 50,
-                    width: 50,
-                    placeholder: (context, url) => CircularProgressIndicator(),
-                    errorWidget: (context, url, error) => Icon(Icons.error),
-                  ),
+                  child: _buildVendorLogoWidget(iconPath, title),
                 ),
                 SizedBox(width: CustomSpacing.two),
                 // Title and Description
@@ -238,6 +231,103 @@ class SubscriptionCard extends StatelessWidget {
                   ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildVendorLogoWidget(String pathStr, String titleStr) {
+    final urlLower = pathStr.toLowerCase();
+
+    if (pathStr.startsWith('assets/')) {
+      if (pathStr.endsWith('.svg')) {
+        return SvgPicture.asset(
+          pathStr,
+          height: 48,
+          width: 48,
+          fit: BoxFit.contain,
+        );
+      }
+      return Image.asset(
+        pathStr,
+        height: 48,
+        width: 48,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => _buildFallbackIcon(titleStr, urlLower: urlLower),
+      );
+    }
+
+    final isKnownPrivateGcs = urlLower.contains('vendor_profile_images') ||
+        urlLower.contains('storage.googleapis.com');
+
+    if (isKnownPrivateGcs) {
+      return _buildFallbackIcon(titleStr, urlLower: urlLower);
+    }
+
+    if (pathStr.startsWith('http://') || pathStr.startsWith('https://')) {
+      return CachedNetworkImage(
+        imageUrl: pathStr,
+        alignment: Alignment.center,
+        fit: BoxFit.contain,
+        height: 48,
+        width: 48,
+        placeholder: (context, url) => const SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        errorWidget: (context, url, error) =>
+            _buildFallbackIcon(titleStr, urlLower: urlLower),
+      );
+    }
+
+    return _buildFallbackIcon(titleStr, urlLower: urlLower);
+  }
+
+  Widget _buildFallbackIcon(String titleStr, {String? urlLower}) {
+    final combined = '${titleStr.toLowerCase()} ${urlLower ?? ''}';
+
+    if (combined.contains('usgs') ||
+        combined.contains('earthquake') ||
+        combined.contains('seismic')) {
+      return SvgPicture.asset(
+        'assets/images/earthquake.svg',
+        height: 48,
+        width: 48,
+        fit: BoxFit.contain,
+      );
+    }
+
+    if (combined.contains('kineti') ||
+        combined.contains('hurricane') ||
+        combined.contains('storm')) {
+      return SvgPicture.asset(
+        'assets/images/hurricane.svg',
+        height: 48,
+        width: 48,
+        fit: BoxFit.contain,
+      );
+    }
+
+    if (combined.contains('wildfire') || combined.contains('fire')) {
+      return const Icon(
+        Icons.local_fire_department_outlined,
+        size: 40,
+        color: Color(0xFFF08A5D),
+      );
+    }
+
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: AppColors.primaryMain.withValues(alpha: 0.15),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.business,
+        size: 26,
+        color: AppColors.primaryMain,
       ),
     );
   }

@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import '../utils/global_imports.dart' hide CompanyType;
 import 'package:RiskSphere/utils/appcheckService.dart';
 import 'package:RiskSphere/service/push_notification_service.dart';
+import '../utils/env.dart';
 
 class AuthNotifier extends ChangeNotifier {
   ValueNotifier<List<Companies>> companyOptionsNotifier = ValueNotifier([]);
@@ -23,7 +24,7 @@ class AuthNotifier extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   static const String _webClientId =
-      '686570339375-gt6i5jcd9j07d9chba8vpe8g12m16usv.apps.googleusercontent.com';
+      '733517635954-chitpo2r6uilu6gma1pg1qrlfotj66es.apps.googleusercontent.com';
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     serverClientId: _webClientId,
   );
@@ -712,26 +713,68 @@ class AuthNotifier extends ChangeNotifier {
       _isSigningInMicrosoft = true;
       notifyListeners();
 
-      final microsoftProvider = MicrosoftAuthProvider();
+      final tenantId = dotenv.env['MS_TENANT_ID'] ?? Env.get('MS_TENANT_ID');
+      final clientId = dotenv.env['MS_CLIENT_ID'] ?? Env.get('MS_CLIENT_ID');
 
-      // Use MS_TENANT_ID from .env for single tenant or fallback to 'common'
-      final tenantId = dotenv.env['MS_TENANT_ID'];
-      microsoftProvider.setCustomParameters({
-        'tenant': (tenantId != null && tenantId.isNotEmpty) ? tenantId : 'common',
-      });
+      UserCredential? userCredential;
 
-      microsoftProvider.addScope('email');
-      microsoftProvider.addScope('openid');
-      microsoftProvider.addScope('profile');
-      microsoftProvider.addScope('User.Read');
-
-      UserCredential userCredential;
       if (kIsWeb) {
-        userCredential =
-        await FirebaseAuth.instance.signInWithPopup(microsoftProvider);
+        final microsoftProvider = MicrosoftAuthProvider();
+        microsoftProvider.setCustomParameters({
+          'tenant': (tenantId.isNotEmpty) ? tenantId : 'common',
+        });
+        microsoftProvider.addScope('email');
+        microsoftProvider.addScope('openid');
+        microsoftProvider.addScope('profile');
+        microsoftProvider.addScope('User.Read');
+
+        userCredential = await FirebaseAuth.instance.signInWithPopup(microsoftProvider);
       } else {
-        userCredential =
-        await FirebaseAuth.instance.signInWithProvider(microsoftProvider);
+        // Native Mobile (Android & iOS): Use AppAuth PKCE token exchange to avoid Firebase web handler sessionStorage error
+        try {
+          if (clientId.isNotEmpty) {
+            final discoveryUrl = "https://login.microsoftonline.com/${tenantId.isNotEmpty ? tenantId : 'common'}/v2.0/.well-known/openid-configuration";
+            final msRedirectUrl = (Env.get('MS_REDIRECT_URL').isNotEmpty && !Env.get('MS_REDIRECT_URL').startsWith('http'))
+                ? Env.get('MS_REDIRECT_URL')
+                : "com.risksphere.green://oauth2redirect";
+
+            debugPrint("Executing AppAuth Microsoft OAuth for clientId: $clientId, redirectUrl: $msRedirectUrl");
+
+            final result = await _appAuth.authorizeAndExchangeCode(
+              AuthorizationTokenRequest(
+                clientId,
+                msRedirectUrl,
+                discoveryUrl: discoveryUrl,
+                scopes: ['openid', 'profile', 'email', 'User.Read'],
+                promptValues: ['login'],
+              ),
+            );
+
+            if (result != null && (result.idToken != null || result.accessToken != null)) {
+              final credential = OAuthProvider('microsoft.com').credential(
+                idToken: result.idToken,
+                accessToken: result.accessToken,
+              );
+              userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
+            }
+          }
+        } catch (e) {
+          debugPrint("AppAuth Microsoft sign-in error, trying signInWithProvider fallback: $e");
+        }
+
+        // Fallback to signInWithProvider if userCredential is still null
+        if (userCredential == null) {
+          final microsoftProvider = MicrosoftAuthProvider();
+          microsoftProvider.setCustomParameters({
+            'tenant': (tenantId.isNotEmpty) ? tenantId : 'common',
+          });
+          microsoftProvider.addScope('email');
+          microsoftProvider.addScope('openid');
+          microsoftProvider.addScope('profile');
+          microsoftProvider.addScope('User.Read');
+
+          userCredential = await FirebaseAuth.instance.signInWithProvider(microsoftProvider);
+        }
       }
 
       if (userCredential.user == null) {
@@ -747,7 +790,7 @@ class AuthNotifier extends ChangeNotifier {
         return;
       }
 
-      IdTokenResult token = await userCredential.user!.getIdTokenResult();
+      IdTokenResult token = await userCredential.user!.getIdTokenResult(true);
       Map<String, dynamic>? claims = token.claims ?? {};
       log("Claims: $claims");
 
@@ -767,7 +810,7 @@ class AuthNotifier extends ChangeNotifier {
           context,
           MaterialPageRoute(
             builder: (context) => CreateAccountScreen(
-              userCredential: userCredential,
+              userCredential: userCredential!,
             ),
           ),
         );
@@ -776,11 +819,11 @@ class AuthNotifier extends ChangeNotifier {
         await Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => DashboardScreen()),
-              (route) => false,
+          (route) => false,
         );
       }
     } on FirebaseAuthException catch (e) {
-      print("Error signing in with Microsoft: Code: ${e.code} | Message: ${e.message} | Email: ${e.email} | Details: ${e.toString()}");
+      debugPrint("Error signing in with Microsoft: Code: ${e.code} | Message: ${e.message}");
       String errorMessage = e.message ?? 'An error occurred during Microsoft sign in.';
       if (e.code == 'account-exists-with-different-credential') {
         errorMessage = 'An account already exists with the email address ${e.email ?? ''}. Please sign in using the provider associated with this email address.';
@@ -793,18 +836,8 @@ class AuthNotifier extends ChangeNotifier {
         textColor: Colors.white,
         fontSize: 16.0,
       );
-      if (context != null && context.mounted) {
-        try {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(errorMessage),
-            ),
-          );
-        } catch (_) {}
-      }
     } catch (e, stackTrace) {
-      print("Error signing in with Microsoft: $e");
-      print(stackTrace);
+      debugPrint("Error signing in with Microsoft: $e\n$stackTrace");
       Fluttertoast.showToast(
         msg: 'Microsoft Sign-In Error: $e',
         toastLength: Toast.LENGTH_LONG,
@@ -813,15 +846,6 @@ class AuthNotifier extends ChangeNotifier {
         textColor: Colors.white,
         fontSize: 16.0,
       );
-      if (context != null && context.mounted) {
-        try {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Microsoft Sign-In Error: $e'),
-            ),
-          );
-        } catch (_) {}
-      }
     } finally {
       if (_isSigningInMicrosoft) {
         _isSigningInMicrosoft = false;
@@ -1885,6 +1909,13 @@ class AuthNotifier extends ChangeNotifier {
             (data['has_hazard_hub_license'] != null &&
                 data['has_hazard_hub_license'] is Map
                 ? data['has_hazard_hub_license']['left_credits']
+                : 0)
+                .toString()),
+        SharedPreferenceService.setAiAssistantTokens(
+            ((data['ai_assistant'] ?? data['data']?['ai_assistant']) != null &&
+                (data['ai_assistant'] ?? data['data']?['ai_assistant']) is Map
+                ? ((data['ai_assistant'] ?? data['data']?['ai_assistant'])['left_tokens'] ??
+                    (((data['ai_assistant'] ?? data['data']?['ai_assistant'])['left_credits'] as num? ?? 0) * 1000).round())
                 : 0)
                 .toString()),
 

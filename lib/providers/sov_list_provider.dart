@@ -347,6 +347,8 @@ class SOVListProvider extends ChangeNotifier {
     });
   }
 
+  AggregationCounts? aggregationCounts;
+
   int _totalEvent = 0;
 
   int get totalEvent => _totalEvent;
@@ -397,6 +399,17 @@ class SOVListProvider extends ChangeNotifier {
 
   set wildfireMonitoringLocations(int value) {
     _wildfireMonitoringLocations = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
+  }
+
+  int _climateMonitoringLocations = 0;
+
+  int get climateMonitoringLocations => _climateMonitoringLocations;
+
+  set climateMonitoringLocations(int value) {
+    _climateMonitoringLocations = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
@@ -707,6 +720,7 @@ class SOVListProvider extends ChangeNotifier {
       debugPrint("PARSED EVENTS COUNT: ${newList.length}");
 
       /// SAFE AGGREGATION COUNTS PARSING
+      aggregationCounts = model.aggregationCounts;
       if (model.aggregationCounts != null) {
         // Convert to int safely
         totalEvent = _safeIntParse(model.aggregationCounts!.totalNoOfEvents);
@@ -718,13 +732,19 @@ class SOVListProvider extends ChangeNotifier {
             model.aggregationCounts!.earthquakeMonitoringLocations);
         wildfireMonitoringLocations = _safeIntParse(
             model.aggregationCounts!.wildfireMonitoringLocations);
+        climateMonitoringLocations = _safeIntParse(
+            model.aggregationCounts!.climateMonitoringLocations);
 
         debugPrint(
-            "Total Events: $totalEvent | Total Impact Locations: $totalImpactLocation");
+            "Total Events: $totalEvent | Total Impact Locations: $totalImpactLocation | Climate: $climateMonitoringLocations");
       } else {
         debugPrint("aggregationCounts is null - setting defaults");
         totalEvent = 0;
         totalImpactLocation = 0;
+        hurricaneMonitoringLocations = 0;
+        earthquakeMonitoringLocations = 0;
+        wildfireMonitoringLocations = 0;
+        climateMonitoringLocations = 0;
       }
 
       int addedCount = 0;

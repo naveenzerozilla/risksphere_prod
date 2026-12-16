@@ -29,7 +29,12 @@ class Avatars {
 
   Avatars.fromJson(Map<String, dynamic> json) {
     name = json['name'];
-    url = json['url'];
+    final rawUrl = json['url'] as String?;
+    if (rawUrl != null && rawUrl.contains('GoogleAccessId=')) {
+      url = rawUrl.split('?').first;
+    } else {
+      url = rawUrl;
+    }
   }
 
   Map<String, dynamic> toJson() {

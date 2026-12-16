@@ -199,7 +199,7 @@ class EarthquakeEvent {
 
     // Magnitude: can be string "7.7" or number 7.7
     double mag = 5.0;
-    final rawMag = json['magnitude'];
+    final rawMag = json['magnitude'] ?? json['mag'] ?? json['mag_val'] ?? json['magValue'];
     if (rawMag is num) {
       mag = rawMag.toDouble();
     } else if (rawMag is String) {
@@ -208,20 +208,26 @@ class EarthquakeEvent {
 
     // Depth: string or number in metres ("12647" -> 12647)
     double depth = 10000.0;
-    final rawDepth = json['depth'];
+    final rawDepth = json['depth'] ?? json['depth_m'] ?? json['depth_km'];
     if (rawDepth is num) {
       depth = rawDepth.toDouble();
+      if (json.containsKey('depth_km') || depth < 1000.0) {
+        depth = depth * 1000.0;
+      }
     } else if (rawDepth is String) {
-      depth = double.tryParse(rawDepth) ?? 10000.0;
+      final parsed = double.tryParse(rawDepth) ?? 10.0;
+      depth = parsed < 1000.0 ? parsed * 1000.0 : parsed;
     }
 
     // Location coordinates {latitude, longitude}
     final coords = json['location_coordinates'] as Map<String, dynamic>?;
     final lat = (coords?['latitude'] as num?)?.toDouble() ??
-        (json['lat'] as num?)?.toDouble();
+        (json['lat'] as num?)?.toDouble() ??
+        (json['latitude'] as num?)?.toDouble();
     final lng = (coords?['longitude'] as num?)?.toDouble() ??
         (json['lng'] as num?)?.toDouble() ??
-        (json['long'] as num?)?.toDouble();
+        (json['long'] as num?)?.toDouble() ??
+        (json['longitude'] as num?)?.toDouble();
 
     // Origin date (ISO string)
     final dateStr = (json['data_source_date'] ?? json['last_update_date'] ?? json['created_at'])?.toString();
@@ -346,14 +352,12 @@ class EarthquakeService {
   }
 
   /// Load Earthquake Events from Firestore vendor_assets
-  /// Note from spec: Earthquake docs do NOT have purpose, latest_update or is_soft_deleted.
-  /// Filter by hazard_name == "Earthquake" only.
   static Future<List<EarthquakeEvent>> fetchEarthquakeEvents() async {
     try {
       final snap = await FirestoreService.db
           .collection('vendor_assets')
-          .where('hazard_name', isEqualTo: 'Earthquake')
-          .limit(20)
+          .where('hazard_name', whereIn: ['Earthquake', 'earthquake', 'earthquake_usgs', 'usgs_earthquake', 'USGS'])
+          .limit(50)
           .get();
 
       if (snap.docs.isNotEmpty) {
@@ -373,7 +377,97 @@ class EarthquakeService {
       debugPrint('Firestore fetchEarthquakeEvents error: $e');
     }
 
+    try {
+      final snapAll = await FirestoreService.db
+          .collection('vendor_assets')
+          .limit(50)
+          .get();
+
+      if (snapAll.docs.isNotEmpty) {
+        final Map<String, EarthquakeEvent> uniqueEvents = {};
+        for (final doc in snapAll.docs) {
+          final data = doc.data();
+          final hName = (data['hazard_name'] ?? '').toString().toLowerCase();
+          final eName = (data['event_name'] ?? data['name'] ?? '').toString().toLowerCase();
+          final vName = (data['vendor_name'] ?? '').toString().toLowerCase();
+
+          if (hName.contains('earthquake') ||
+              hName.contains('quake') ||
+              eName.contains('earthquake') ||
+              eName.contains('quake') ||
+              vName.contains('usgs')) {
+            final event = EarthquakeEvent.fromJson(data, doc.id);
+            if (event.eventId.isNotEmpty && !uniqueEvents.containsKey(event.eventId)) {
+              uniqueEvents[event.eventId] = event;
+            }
+          }
+        }
+        final list = uniqueEvents.values.toList();
+        list.sort((a, b) => (b.dataSourceDate ?? DateTime(0))
+            .compareTo(a.dataSourceDate ?? DateTime(0)));
+        if (list.isNotEmpty) return list;
+      }
+    } catch (e) {
+      debugPrint('Firestore fallback fetchEarthquakeEvents error: $e');
+    }
+
     return getFallbackEvents();
+  }
+
+  /// Fetch a single Earthquake Event specifically by ID using GET /vendor_management/single_event/:eventId
+  static Future<EarthquakeEvent?> fetchEarthquakeEventById(
+    String eventId, {
+    String? eventName,
+  }) async {
+    final cleanId = eventId.trim();
+    if (cleanId.isNotEmpty) {
+      try {
+        final headers = await CommonHeaders.createHeaders1();
+        final url = Uri.parse('${AppConstant.GET_SINGLE_EVENT}/$cleanId');
+        debugPrint('Fetching single earthquake event API: $url');
+        final response = await http.get(url, headers: headers);
+        if (response.statusCode == 200) {
+          final Map<String, dynamic> body = jsonDecode(response.body);
+          final eventMap = (body['event'] ?? body['result'] ?? body) as Map<String, dynamic>?;
+          if (eventMap != null && eventMap.isNotEmpty) {
+            final id = (eventMap['id'] ?? eventMap['event_id'] ?? cleanId).toString();
+            return EarthquakeEvent.fromJson(eventMap, id);
+          }
+        }
+      } catch (e) {
+        debugPrint('EarthquakeService.fetchEarthquakeEventById API error: $e');
+      }
+
+      // Firestore fallback
+      try {
+        final docSnap = await FirestoreService.db
+            .collection('vendor_assets')
+            .doc(cleanId)
+            .get();
+
+        if (docSnap.exists && docSnap.data() != null) {
+          return EarthquakeEvent.fromJson(docSnap.data()!, docSnap.id);
+        }
+      } catch (e) {
+        debugPrint('Firestore fallback error: $e');
+      }
+    }
+
+    if (cleanId.isNotEmpty || (eventName != null && eventName.isNotEmpty)) {
+      return EarthquakeEvent(
+        eventId: cleanId.isNotEmpty ? cleanId : 'eq_${DateTime.now().millisecondsSinceEpoch}',
+        eventName: eventName ?? 'Earthquake Event ($cleanId)',
+        hazardName: 'Earthquake',
+        vendorName: 'USGS',
+        status: 'EE_ASSET_TASK_CREATED',
+        magnitude: 5.0,
+        depthM: 10000.0,
+        legend: defaultLegend,
+        usgsUrl: cleanId.isNotEmpty ? 'https://earthquake.usgs.gov/earthquakes/eventpage/$cleanId' : '',
+      );
+    }
+
+    return null;
   }
 
   /// Real dev test events from the handover spec
@@ -475,6 +569,10 @@ class EarthquakeService {
   /// Request a fresh Earth Engine map URL via POST /get_map_url (Section 4)
   /// Note: Handles HTTP 409 when asset is still processing (ASSET_NOT_READY)
   static Future<Map<String, dynamic>> fetchFreshMapUrl(String eventId) async {
+    final cleanId = eventId.trim();
+    if (cleanId.isEmpty || cleanId.startsWith('eq_')) {
+      return {'status': 'SKIPPED', 'tile_url': null};
+    }
     try {
       final headers = await CommonHeaders.createHeaders1();
       final url = Uri.parse(AppConstant.GET_MAP_URL);
@@ -482,12 +580,11 @@ class EarthquakeService {
       final response = await http.post(
         url,
         headers: headers,
-        body: jsonEncode({'event_id': eventId}),
+        body: jsonEncode({'event_id': cleanId}),
       );
 
-      final Map<String, dynamic> data = jsonDecode(response.body);
-
       if (response.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(response.body);
         return {
           'status': data['status'] ?? 'READY',
           'tile_url': data['tile_url'] ?? data['map_url'],
@@ -496,12 +593,14 @@ class EarthquakeService {
           'data': data,
         };
       } else if (response.statusCode == 409) {
-        // Handover Section 4: 409 ASSET_NOT_READY
+        final Map<String, dynamic> data = jsonDecode(response.body);
         return {
           'status': 'ASSET_NOT_READY',
           'tile_url': null,
           'data': data,
         };
+      } else {
+        debugPrint('Earthquake fetchFreshMapUrl status: ${response.statusCode} ${response.body}');
       }
     } catch (e) {
       debugPrint('Earthquake fetchFreshMapUrl error: $e');
@@ -524,18 +623,29 @@ class EarthquakeService {
 
         final List<EarthquakeLocationImpact> impacts = [];
         for (final item in locList) {
-          if (item is Map<String, dynamic>) {
-            final eventsMap = item['event'] as Map<String, dynamic>?;
-            final eventDetails = eventsMap?[eventId] as Map<String, dynamic>?;
+          if (item is Map) {
+            final Map<String, dynamic> itemMap = Map<String, dynamic>.from(item);
+            final eventsMap = itemMap['event'] as Map<String, dynamic>?;
+            Map<String, dynamic>? eventDetails;
+            if (eventsMap != null) {
+              if (eventsMap.containsKey(eventId)) {
+                eventDetails = eventsMap[eventId] as Map<String, dynamic>?;
+              } else if (eventsMap.isNotEmpty) {
+                eventDetails = eventsMap.values.first as Map<String, dynamic>?;
+              }
+            }
+
+            final impactStr = (eventDetails?['impact'] ?? itemMap['impact'] ?? 'Low').toString();
+            if (impactStr.toLowerCase() == 'no') continue; // Skip "No" class per spec!
 
             impacts.add(EarthquakeLocationImpact(
-              locationId: (item['location_id'] ?? '').toString(),
-              locationName: (item['location_name'] ?? 'Facility Location').toString(),
-              address: (item['address'] ?? '').toString(),
-              impact: (eventDetails?['impact'] ?? 'Low').toString(),
-              impactScore: (eventDetails?['impact_value'] as num?)?.toDouble() ?? 0.0,
-              latitude: (item['latitude'] as num?)?.toDouble() ?? 0.0,
-              longitude: (item['longitude'] as num?)?.toDouble() ?? 0.0,
+              locationId: (itemMap['location_id'] ?? itemMap['id'] ?? '').toString(),
+              locationName: (itemMap['location_name'] ?? itemMap['name'] ?? 'Facility Location').toString(),
+              address: (itemMap['address'] ?? '').toString(),
+              impact: impactStr,
+              impactScore: (eventDetails?['impact_value'] ?? itemMap['impact_value'] ?? itemMap['impact_score'] as num?)?.toDouble() ?? 0.0,
+              latitude: (itemMap['latitude'] as num?)?.toDouble() ?? 0.0,
+              longitude: (itemMap['longitude'] as num?)?.toDouble() ?? 0.0,
             ));
           }
         }

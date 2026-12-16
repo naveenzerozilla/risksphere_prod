@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:firebase_core/firebase_core.dart';
@@ -197,14 +198,33 @@ class PushNotificationService {
         'topic': 'general',
         'mobile_token': token
       };
+
+      final Map<String, String> headers = {
+        'Content-Type': 'application/json',
+      };
+
+      try {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user != null) {
+          final idToken = await user.getIdToken();
+          if (idToken != null && idToken.isNotEmpty) {
+            headers['Authorization'] = 'Bearer $idToken';
+          }
+        }
+      } catch (e) {
+        debugPrint('Error getting ID token for subscribe_notification: $e');
+      }
+
       final response = await http.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode(payload),
       );
 
+      debugPrint('subscribe_notification response: ${response.statusCode} ${response.body}');
       return response.statusCode == 200;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('subscribe_notification error: $e');
       return false;
     }
   }

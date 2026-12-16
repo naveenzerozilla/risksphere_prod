@@ -7,6 +7,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../providers/custom_tile_providers.dart';
 import '../../utils/global_imports.dart' hide Marker;
 import '../../models/sov_list_model.dart';
+import '../listings/widgets/hazard_cell.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -916,17 +917,69 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
     final stormId = trackProps['STORMID']?.toString() ??
         trackProps['STORM_ID']?.toString() ??
         'N/A';
-    double vmaxKnots = 0.0;
-    dynamic rmax = 'N/A';
-    for (var feature in sourceTrack) {
+    Map<String, dynamic>? latestObservedPoint;
+    double maxTrackKt = 0.0;
+
+    for (var feature in sourcePoint) {
       final props = (feature['properties'] as Map<String, dynamic>?) ?? {};
-      final val = (props['VMAX'] as num?)?.toDouble() ?? 0.0;
-      if (val > vmaxKnots) {
-        vmaxKnots = val;
-        rmax = props['RMAX'] ?? 'N/A';
+      final kt = (props['VMAX'] as num?)?.toDouble() ?? 0.0;
+      if (kt > maxTrackKt) {
+        maxTrackKt = kt;
+      }
+      final tech = props['TECH']?.toString().toUpperCase() ?? '';
+      final isFcst = tech == 'FCST' || props['fcst'] == true;
+      if (!isFcst) {
+        latestObservedPoint = props;
       }
     }
-    final vmax = vmaxKnots;
+
+    if (latestObservedPoint == null && sourcePoint.isNotEmpty) {
+      latestObservedPoint =
+          (sourcePoint.first['properties'] as Map<String, dynamic>?) ?? {};
+    }
+
+    final nowProps = latestObservedPoint ?? {};
+    final nowCat = getCategoryFromTrackPoint(nowProps);
+    final categoryDisplayStr = '${nowCat.fullName}\n${nowCat.mphRange}';
+
+    StormCategoryInfo? fcstPeakCat;
+    String? fcstPeakTimeStr;
+    double maxFcstKt = -1;
+
+    for (var feature in sourcePoint) {
+      final props = (feature['properties'] as Map<String, dynamic>?) ?? {};
+      final tech = props['TECH']?.toString().toUpperCase() ?? '';
+      final isFcst = tech == 'FCST' || props['fcst'] == true;
+      if (isFcst) {
+        final kt = (props['VMAX'] as num?)?.toDouble() ?? 0.0;
+        if (kt > maxFcstKt) {
+          maxFcstKt = kt;
+          final c = getCategoryFromTrackPoint(props);
+          if (c.rank > nowCat.rank) {
+            fcstPeakCat = c;
+            final rawTime = props['VALIDTIME']?.toString() ??
+                props['DTG']?.toString() ??
+                '';
+            if (rawTime.isNotEmpty) {
+              try {
+                final dt = DateTime.parse(rawTime.trim()).toUtc();
+                fcstPeakTimeStr =
+                    '${DateFormat("d MMM HH:mm").format(dt)} UTC';
+              } catch (_) {
+                fcstPeakTimeStr = rawTime;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    String forecastPeakLine = '';
+    if (fcstPeakCat != null && fcstPeakTimeStr != null) {
+      forecastPeakLine =
+          'Forecast peak: ${fcstPeakCat.fullName}, $fcstPeakTimeStr';
+    }
+
     final fspd = trackProps['FSPD'];
     final dtg =
         trackProps['FCST_DTG']?.toString() ?? trackProps['DTG']?.toString();
@@ -936,7 +989,6 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
         trackProps['FCST_DTG']?.toString() ??
         'N/A';
 
-    // Financial calculations — scoped to the filtered ui features (supporting pd_value_sum)
     final locationsCount = filteredUi.length;
     double totalTiv = 0.0;
     for (var feature in filteredUi) {
@@ -954,8 +1006,11 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
     }
 
     double damageRatio = 0.08;
-
     double estClaims = totalTiv * damageRatio;
+
+    final maxMph = (maxTrackKt * 1.15078).round();
+    final maxWindDisplayStr =
+        maxTrackKt > 0 ? '$maxMph mph (${maxTrackKt.round()} kt)' : 'N/A';
 
     setState(() {
       _stormOverview = {
@@ -963,53 +1018,51 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
             ? widget.notificationData['title']
             : stormName,
         'stormId': stormId,
-        'category': _categoryFromVmax(vmax),
+        'category': categoryDisplayStr,
+        'forecastPeakLine': forecastPeakLine,
         'forecastTime': _formatDtg(dtg),
         'forwardSpeed': fspd != null ? '$fspd mph' : 'N/A',
         'trackPointCount': sourcePoint.length.toString(),
-        'maxWindSpeed': vmax > 0
-            ? '${vmax.toStringAsFixed(0)} mph (RMAX: $rmax nm)'
-            : 'N/A',
+        'maxWindSpeed': maxWindDisplayStr,
         'locationsImpacted': locationsCount.toString(),
         'totalExposedValue': _formatCurrency(totalTiv),
         'estClaims': _formatCurrency(estClaims),
       };
-      print(_stormOverview);
     });
   }
 
-  double _categoryValueFromProps(Map<String, dynamic> props) {
-    final catDesc = props['CAT_DESC']?.toString().toLowerCase() ?? '';
-    if (catDesc.contains('5')) return 5.0;
-    if (catDesc.contains('4')) return 4.0;
-    if (catDesc.contains('3')) return 3.0;
-    if (catDesc.contains('2')) return 2.0;
-    if (catDesc.contains('1')) return 1.0;
-    if (catDesc.contains('tropical storm') ||
-        catDesc.contains('ts') ||
-        catDesc.contains('storm')) {
-      return 0.5;
+StormCategoryInfo getCategoryFromTrackPoint(Map<String, dynamic> props) {
+  final rawCatDesc = props['CAT_DESC']?.toString().toLowerCase().trim() ?? '';
+  if (rawCatDesc.isNotEmpty) {
+    final expCat = RegExp(r'\b(category|cat|hurricane)[ -]?([1-5])\b');
+    final matchCat = expCat.firstMatch(rawCatDesc);
+    if (matchCat != null) {
+      final rank = int.parse(matchCat.group(2)!);
+      return getStormCategoryFromKnots(rank == 5
+          ? 137
+          : rank == 4
+              ? 113
+              : rank == 3
+                  ? 96
+                  : rank == 2
+                      ? 83
+                      : 64);
     }
-    if (catDesc.contains('depression') || catDesc.contains('td')) {
-      return 0.2;
+    if (RegExp(r'\b(tropical storm|ts)\b').hasMatch(rawCatDesc)) {
+      return getStormCategoryFromKnots(35);
     }
-
-    final ssCat = props['SS_CAT'] ?? props['CATEGORY'] ?? props['SSCAT'];
-    if (ssCat != null) {
-      final double? parsedSS = double.tryParse(ssCat.toString());
-      if (parsedSS != null) return parsedSS;
+    if (RegExp(r'\b(tropical depression|td)\b').hasMatch(rawCatDesc)) {
+      return getStormCategoryFromKnots(20);
     }
-
-    final vmaxKnots = (props['VMAX'] as num?)?.toDouble() ?? 0.0;
-    final vmax = vmaxKnots;
-    if (vmax >= 157) return 5.0;
-    if (vmax >= 130) return 4.0;
-    if (vmax >= 111) return 3.0;
-    if (vmax >= 96) return 2.0;
-    if (vmax >= 74) return 1.0;
-    if (vmax >= 39) return 0.5;
-    return 0.0;
   }
+
+  final kt = (props['VMAX'] as num?)?.toDouble() ?? 0.0;
+  return getStormCategoryFromKnots(kt);
+}
+
+double _categoryValueFromProps(Map<String, dynamic> props) {
+  return getCategoryFromTrackPoint(props).chartValue;
+}
 
   void _buildWindSpeedChart(List<dynamic> pointFeatures) {
     if (pointFeatures.isEmpty) return;
@@ -1191,14 +1244,9 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
     return null;
   }
 
-  String _categoryFromVmax(double vmax) {
-    if (vmax >= 157) return 'Category 5\n(157+ mph)';
-    if (vmax >= 130) return 'Category 4\n(130-156 mph)';
-    if (vmax >= 111) return 'Category 3\n(111-129 mph)';
-    if (vmax >= 96) return 'Category 2\n(96-110 mph)';
-    if (vmax >= 74) return 'Category 1\n(74-95 mph)';
-    if (vmax >= 39) return 'Tropical Storm\n(39-73 mph)';
-    return 'Tropical Depression\n(<39 mph)';
+  String _categoryFromVmax(double vmaxKnots) {
+    final cat = getStormCategoryFromKnots(vmaxKnots);
+    return '${cat.fullName}\n${cat.mphRange}';
   }
 
   String _formatDtg(String? dtg) {
@@ -2159,7 +2207,7 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
 
   Widget _buildSelectedFireClusterCard(Map<String, dynamic>? cluster) {
     final area = cluster?['areaHa'] ?? '5,612.3 ha';
-    final conf = cluster?['confidence'] ?? 'High / 9';
+    final conf = cluster?['confidence'] ?? 'High';
     final lat = (cluster?['lat'] as num?)?.toDouble() ?? 37.4856;
     final lng = (cluster?['lng'] as num?)?.toDouble() ?? -119.9662;
     final centroidStr = WildfireService.formatLatLng(lat, lng);
@@ -3949,15 +3997,31 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
                       _buildStormIntensityGraph(),
                     ],
                   )
-                : Row(
+                : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildOverviewItem('Storm Name',
-                          _stormOverview['stormName']?.toString() ?? 'N/A'),
-                      _buildOverviewItem('Storm Category',
-                          _stormOverview['category']?.toString() ?? 'N/A'),
-                      _buildOverviewItem('Forecast Time',
-                          _stormOverview['forecastTime']?.toString() ?? 'N/A'),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildOverviewItem('Storm Name',
+                              _stormOverview['stormName']?.toString() ?? 'N/A'),
+                          _buildOverviewItem('Storm Category',
+                              _stormOverview['category']?.toString() ?? 'N/A'),
+                          _buildOverviewItem('Forecast Time',
+                              _stormOverview['forecastTime']?.toString() ?? 'N/A'),
+                        ],
+                      ),
+                      if ((_stormOverview['forecastPeakLine']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _stormOverview['forecastPeakLine'].toString(),
+                          style: const TextStyle(
+                            color: Color(0xFFE5484D),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
           ),
@@ -4009,17 +4073,7 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
   Widget _buildStormGraph() {
     double maxGraphY = 160.0;
     if (_maxWindSpeedFromSeries > 0) {
-      final maxWind = _maxWindSpeedFromSeries;
-      final maxSurge = maxWind > 30 ? (maxWind - 30) * 0.15 * 8 : 0.0;
-      final maxRain = maxWind > 20 ? (maxWind - 20) * 0.1 * 8 : 0.0;
-      final maxWave = maxWind > 30 ? (maxWind - 30) * 0.2 * 8 : 0.0;
-
-      if (maxWind > maxGraphY) maxGraphY = maxWind;
-      if (maxSurge > maxGraphY) maxGraphY = maxSurge;
-      if (maxRain > maxGraphY) maxGraphY = maxRain;
-      if (maxWave > maxGraphY) maxGraphY = maxWave;
-
-      maxGraphY = (maxGraphY * 1.1).ceilToDouble();
+      maxGraphY = (_maxWindSpeedFromSeries * 1.15).ceilToDouble();
     }
 
     return Container(
@@ -4055,74 +4109,29 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
                                 : '';
 
                         double windVal = 0;
-                        double surgeVal = 0;
-                        double rainVal = 0;
-                        double waveVal = 0;
-
                         if (xIndex >= 0 && xIndex < _windSpeedSeries.length) {
                           windVal = _windSpeedSeries[xIndex].y;
                         }
-                        final surgeSeries = _getMockedSurgeSeries();
-                        if (xIndex >= 0 && xIndex < surgeSeries.length) {
-                          surgeVal = surgeSeries[xIndex].y / 8;
-                        }
-                        final rainSeries = _getMockedRainSeries();
-                        if (xIndex >= 0 && xIndex < rainSeries.length) {
-                          rainVal = rainSeries[xIndex].y / 8;
-                        }
-                        final waveSeries = _getMockedWaveSeries();
-                        if (xIndex >= 0 && xIndex < waveSeries.length) {
-                          waveVal = waveSeries[xIndex].y / 8;
-                        }
 
-                        return touchedSpots.map((spot) {
-                          if (spot == touchedSpots.first) {
-                            // Clean up the date string formatting if it has newlines
-                            final cleanDate = dateHeader.replaceAll('\n', ' ');
-                            return LineTooltipItem(
-                              '$cleanDate\n',
-                              const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                height: 1.6,
+                        final cleanDate = dateHeader.replaceAll('\n', ' ');
+                        return [
+                          LineTooltipItem(
+                            '$cleanDate\n',
+                            const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              height: 1.6,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: '🟥 Max Wind Speed: ${windVal.round()} mph',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.normal),
                               ),
-                              children: [
-                                TextSpan(
-                                  text:
-                                      '🟥 Max Wind: ${windVal.toStringAsFixed(0)}\n',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.normal),
-                                ),
-                                TextSpan(
-                                  text:
-                                      '🟪 Max Surge: ${surgeVal.toStringAsFixed(1)}\n',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.normal),
-                                ),
-                                TextSpan(
-                                  text:
-                                      '🟦 Max Rainfall: ${rainVal.toStringAsFixed(1)}\n',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.normal),
-                                ),
-                                TextSpan(
-                                  text:
-                                      '🟩 Max Wave Height: ${waveVal.toStringAsFixed(1)}\n',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.normal),
-                                ),
-                                TextSpan(
-                                  text:
-                                      '⬜ Impacted Locations: ${_locationExposures.length}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.normal),
-                                ),
-                              ],
-                            );
-                          }
-                          return null;
-                        }).toList();
+                            ],
+                          )
+                        ];
                       },
                     ),
                     handleBuiltInTouches: true,
@@ -4142,6 +4151,10 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
                   ),
                   titlesData: FlTitlesData(
                     leftTitles: AxisTitles(
+                      axisNameWidget: const Text(
+                        'Wind Speed (mph)',
+                        style: TextStyle(color: Colors.white54, fontSize: 10),
+                      ),
                       sideTitles: SideTitles(
                         showTitles: true,
                         reservedSize: 28,
@@ -4176,23 +4189,8 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
                         },
                       ),
                     ),
-                    rightTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 28,
-                        getTitlesWidget: (value, _) {
-                          final rightVal = value / 8;
-                          if (rightVal % 5 == 0) {
-                            return Text(
-                              rightVal.toInt().toString(),
-                              style: const TextStyle(
-                                  color: Colors.white38, fontSize: 8),
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                    ),
+                    rightTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false)),
                     topTitles: const AxisTitles(
                         sideTitles: SideTitles(showTitles: false)),
                   ),
@@ -4202,12 +4200,10 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
                   borderData: FlBorderData(show: false),
                   lineBarsData: [
                     _buildLine(_windSpeedSeries, Colors.red),
-                    _buildLine(_getMockedSurgeSeries(), Colors.purple),
-                    _buildLine(_getMockedRainSeries(), Colors.blue),
-                    _buildLine(_getMockedWaveSeries(), Colors.teal),
                   ],
                 ),
-              ));
+              ),
+    );
   }
 
   Color _getIntensityBarColor(double value) {
@@ -4481,36 +4477,20 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
   }
 
   Widget _buildGraphStats() {
-    // Get storm overview values directly
-    String wind = '45 mph';
-    String surge = '2.3 ft';
-    String rain = '2.5 in';
-    String wave = '3.0 ft';
-
+    String wind = 'N/A';
     if (_windSpeedSeries.isNotEmpty) {
-      wind = '${_maxWindSpeedFromSeries.toStringAsFixed(0)} mph';
-      final maxWind = _maxWindSpeedFromSeries;
-      final maxSurge = maxWind > 30 ? (maxWind - 30) * 0.15 : 0.0;
-      final maxRain = maxWind > 20 ? (maxWind - 20) * 0.1 : 0.0;
-      final maxWave = maxWind > 30 ? (maxWind - 30) * 0.2 : 0.0;
-
-      surge = '${maxSurge.toStringAsFixed(1)} ft';
-      rain = '${maxRain.toStringAsFixed(1)} in';
-      wave = '${maxWave.toStringAsFixed(1)} ft';
+      wind = '${_maxWindSpeedFromSeries.round()} mph';
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E1E),
+        borderRadius: BorderRadius.circular(10),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildLegendItem(Colors.red, 'Max Wind Speed', wind),
-          const SizedBox(width: 20),
-          _buildLegendItem(Colors.purple, 'Max Surge', surge),
-          const SizedBox(width: 20),
-          _buildLegendItem(Colors.blue, 'Max Rainfall', rain),
-          const SizedBox(width: 20),
-          _buildLegendItem(Colors.teal, 'Max Wave Height', wave),
         ],
       ),
     );
@@ -4544,59 +4524,66 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
     );
   }
 
+  String _getStormZoneLabel(
+      Map<String, dynamic>? stormZonesMap, String key, String defaultUnit) {
+    if (stormZonesMap == null) return 'Not available';
+    if (!stormZonesMap.containsKey(key)) return 'Not available';
+
+    final val = stormZonesMap[key];
+    if (val == null) return 'None on path';
+
+    if (val is Map) {
+      final label = val['label']?.toString().trim() ?? '';
+      final unit = (val['unit']?.toString() ?? defaultUnit).trim();
+      if (label.isEmpty) return 'None on path';
+
+      final lLower = label.toLowerCase();
+
+      if (lLower.contains('less than') ||
+          lLower.contains('under') ||
+          lLower.contains('below')) {
+        final numMatch = RegExp(r'\d+(\.\d+)?').firstMatch(label);
+        if (numMatch != null) {
+          return 'Under ${numMatch.group(0)} $unit';
+        }
+      }
+
+      if (lLower.contains('over') ||
+          lLower.contains('more than') ||
+          lLower.contains('above') ||
+          label.contains('+')) {
+        final numMatch = RegExp(r'\d+(\.\d+)?').firstMatch(label);
+        if (numMatch != null) {
+          return 'Over ${numMatch.group(0)} $unit';
+        }
+      }
+
+      final twoNumMatch =
+          RegExp(r'(\d+)\s*(?:to|-)\s*(\d+)').firstMatch(lLower);
+      if (twoNumMatch != null) {
+        return '${twoNumMatch.group(1)}–${twoNumMatch.group(2)} $unit';
+      }
+
+      return label;
+    }
+
+    return 'Not available';
+  }
+
   Widget _buildHurricaneSummaryCard() {
-    final loc = _selectedLocationProps;
-    final localWind = (_stormOverview['maxWindSpeed'] != null &&
-            _stormOverview['maxWindSpeed'] != 'N/A')
-        ? _stormOverview['maxWindSpeed']
-        : _singleEventData?['event_details']?['max_wind_speed'] ??
-            _singleEventData?['max_wind_speed'] ??
-            _singleEventData?['maxWindSpeed'] ??
-            'N/A';
+    final maxWindDisplay = _stormOverview['maxWindSpeed']?.toString() ?? 'N/A';
 
-    double? windNum;
-    String displayWind = 'N/A';
-    if (localWind != null && localWind.toString() != 'N/A') {
-      String cleanWind = localWind.toString();
-      if (cleanWind.contains('(')) {
-        cleanWind = cleanWind.split('(').first.trim();
-      }
+    final stormZones =
+        _singleEventData != null && _singleEventData!['storm_zones'] is Map
+            ? Map<String, dynamic>.from(_singleEventData!['storm_zones'])
+            : null;
 
-      String windNumericString = cleanWind;
-      if (cleanWind.contains('-')) {
-        windNumericString = cleanWind.split('-').last.trim();
-      }
-      windNumericString = windNumericString.replaceAll(RegExp(r'[^0-9.]'), '');
-      windNum = double.tryParse(windNumericString);
-
-      if (windNum != null) {
-        displayWind = '${windNum.toStringAsFixed(0)} mph';
-      } else {
-        displayWind = cleanWind;
-      }
-    }
-
-    String surge = '0 ft';
-    String rain = '0 in';
-    String wave = '0 ft';
-
-    if (_isWildfire) {
-      rain = '9-12 in';
-    }
-
-    if (windNum != null && windNum > 0) {
-      final calcSurge = windNum > 30 ? (windNum - 30) * 0.15 : 0.0;
-      surge = '${calcSurge.toStringAsFixed(1)} ft';
-
-      final calcRain = windNum > 20 ? (windNum - 20) * 0.1 : 0.0;
-      rain = '${calcRain.toStringAsFixed(1)} in';
-
-      final calcWave = windNum > 30 ? (windNum - 30) * 0.2 : 0.0;
-      wave = '${calcWave.toStringAsFixed(1)} ft';
-    }
+    final surgeText = _getStormZoneLabel(stormZones, 'surge', 'ft');
+    final rainText = _getStormZoneLabel(stormZones, 'rain', 'in');
+    final waveText = _getStormZoneLabel(stormZones, 'wave', 'ft');
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16), // ← horizontal removed
+      padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white.withOpacity(0.15)),
@@ -4621,18 +4608,30 @@ class _EventVisulisationScreenState extends State<EventVisulisationScreen>
             thickness: 1,
             height: 1,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildOverviewItem('Max wind\nspeed', displayWind),
-                _buildOverviewItem('Storm\nSurge', surge.toString()),
-                _buildOverviewItem('Rainfall\n', rain.toString()),
-                _buildOverviewItem('Wave\nHeight', wave.toString()),
+                _buildOverviewItem('Max wind\nspeed', maxWindDisplay),
+                _buildOverviewItem('Storm\nSurge', surgeText),
+                _buildOverviewItem('Rainfall\n', rainText),
+                _buildOverviewItem('Wave\nHeight', waveText),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: const Text(
+              'Surge, rainfall and wave height: the highest zone along the storm\'s path, observed and forecast (Kineticast).',
+              style: TextStyle(
+                color: Colors.white38,
+                fontSize: 11,
+                height: 1.3,
+              ),
             ),
           ),
         ],

@@ -108,7 +108,18 @@
                     android:scheme="https" />
             </intent-filter>
 
-            <!-- ================= CUSTOM SCHEME FALLBACK ================= -->
+            <!-- ================= CUSTOM SCHEME FALLBACK (SSO / OAuth) ================= -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="oauth2redirect"
+                    android:scheme="com.risksphere.green" />
+            </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -120,22 +131,6 @@
                     android:scheme="risksphere" />
             </intent-filter>
 
-        </activity>
-
-        <!-- Microsoft Login -->
-        <activity
-            android:name="com.microsoft.identity.client.BrowserTabActicvity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:host="auth"
-                    android:scheme="msal184459ca-bb23-407f-845c-720d49b25768" />
-            </intent-filter>
         </activity>
 
         <!-- Firebase Messaging -->

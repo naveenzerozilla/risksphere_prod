@@ -491,6 +491,16 @@ class SharedPreferenceService {
     return prefs.getString(DEFAULT_MONITORING_SOV);
   }
 
+  static Future<void> setWildfireBasemap(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wildfire.basemap', value);
+  }
+
+  static Future<String?> getWildfireBasemap() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('wildfire.basemap');
+  }
+
   static Future<void> setDefaultSUBAccountID(String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(DEFAULT_SUBACCOUNTID, value);
@@ -568,6 +578,16 @@ class SharedPreferenceService {
     String? value = prefs.getString(USER_LICENSE);
     //print('Retrieved user license with value $value');
     return value;
+  }
+
+  static Future<void> setAiAssistantTokens(String value) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ai_assistant_tokens', value);
+  }
+
+  static Future<String?> getAiAssistantTokens() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getString('ai_assistant_tokens');
   }
 
   // Save Notification Subscription Status

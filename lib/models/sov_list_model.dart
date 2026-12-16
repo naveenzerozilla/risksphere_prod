@@ -155,11 +155,17 @@ class SovListModel {
 
 //  AggregationCounts class (ADD THIS if it doesn't exist)
 class AggregationCounts {
-  dynamic totalNoOfEvents;
-  dynamic totalImpactedLocations;
-  dynamic hurricaneMonitoringLocations;
-  dynamic earthquakeMonitoringLocations;
-  dynamic wildfireMonitoringLocations;
+  int? totalNoOfEvents;
+  int? totalImpactedLocations;
+  int? hurricaneMonitoringLocations;
+  int? earthquakeMonitoringLocations;
+  int? wildfireMonitoringLocations;
+  int? climateMonitoringLocations;
+  int? totalLocations;
+  Map<String, int>? eventsByHazard;
+  Map<String, int>? impactedByHazard;
+  int? eventsWithHits;
+  int? testImpactedLocations;
 
   AggregationCounts({
     this.totalNoOfEvents,
@@ -167,36 +173,75 @@ class AggregationCounts {
     this.hurricaneMonitoringLocations,
     this.earthquakeMonitoringLocations,
     this.wildfireMonitoringLocations,
+    this.climateMonitoringLocations,
+    this.totalLocations,
+    this.eventsByHazard,
+    this.impactedByHazard,
+    this.eventsWithHits,
+    this.testImpactedLocations,
   });
 
-  factory AggregationCounts.fromJson(
-      Map<String, dynamic> json) {
+  factory AggregationCounts.fromJson(Map<String, dynamic> json) {
+    Map<String, int>? parseHazardMap(dynamic val) {
+      if (val is Map) {
+        final Map<String, int> map = {};
+        val.forEach((k, v) {
+          if (v is num) {
+            map[k.toString()] = v.toInt();
+          } else if (v != null) {
+            final parsed = int.tryParse(v.toString());
+            if (parsed != null) map[k.toString()] = parsed;
+          }
+        });
+        return map;
+      }
+      return null;
+    }
+
+    int? parseInt(dynamic v) {
+      if (v is num) return v.toInt();
+      if (v != null) return int.tryParse(v.toString());
+      return null;
+    }
+
     return AggregationCounts(
-      totalNoOfEvents: json['total_no_of_events'],
-      totalImpactedLocations:
-      json['total_impacted_locations'],
+      totalNoOfEvents: parseInt(json['total_no_of_events']),
+      totalImpactedLocations: parseInt(json['total_impacted_locations']),
       hurricaneMonitoringLocations:
-      json['hurricane_monitoring_locations'],
+          parseInt(json['hurricane_monitoring_locations']),
       earthquakeMonitoringLocations:
-      json['earthquake_monitoring_locations'],
-      wildfireMonitoringLocations:
-      json['wildfire_monitoring_locations'] ??
-          json['fire_monitoring_locations'] ??
-          json['fire_kineticast_monitoring_locations'],
+          parseInt(json['earthquake_monitoring_locations']),
+      wildfireMonitoringLocations: parseInt(
+        json['wildfire_monitoring_locations'] ??
+            json['fire_monitoring_locations'] ??
+            json['fire_kineticast_monitoring_locations'],
+      ),
+      climateMonitoringLocations: parseInt(
+        json['climate_monitoring_locations'] ??
+            json['climate_kineticast_monitoring_locations'] ??
+            json['climate_locations'],
+      ),
+      totalLocations: parseInt(json['total_locations']),
+      eventsByHazard: parseHazardMap(json['events_by_hazard']),
+      impactedByHazard: parseHazardMap(json['impacted_by_hazard']),
+      eventsWithHits: parseInt(json['events_with_hits']),
+      testImpactedLocations: parseInt(json['test_impacted_locations']),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'total_no_of_events': totalNoOfEvents,
-      'total_impacted_locations':
-      totalImpactedLocations,
-      'hurricane_monitoring_locations':
-      hurricaneMonitoringLocations,
-      'earthquake_monitoring_locations':
-      earthquakeMonitoringLocations,
-      'wildfire_monitoring_locations':
-      wildfireMonitoringLocations,
+      'total_impacted_locations': totalImpactedLocations,
+      'hurricane_monitoring_locations': hurricaneMonitoringLocations,
+      'earthquake_monitoring_locations': earthquakeMonitoringLocations,
+      'wildfire_monitoring_locations': wildfireMonitoringLocations,
+      'climate_monitoring_locations': climateMonitoringLocations,
+      'total_locations': totalLocations,
+      'events_by_hazard': eventsByHazard,
+      'impacted_by_hazard': impactedByHazard,
+      'events_with_hits': eventsWithHits,
+      'test_impacted_locations': testImpactedLocations,
     };
   }
 }
@@ -227,6 +272,104 @@ class OtherEvent {
   }
 }
 
+class StormTrendPoint {
+  final String? time;
+  final double? kt;
+  final bool isForecast;
+
+  StormTrendPoint({this.time, this.kt, this.isForecast = false});
+
+  factory StormTrendPoint.fromJson(Map<String, dynamic> json) {
+    return StormTrendPoint(
+      time: json['t']?.toString(),
+      kt: (json['kt'] is num)
+          ? (json['kt'] as num).toDouble()
+          : double.tryParse(json['kt']?.toString() ?? ''),
+      isForecast: json['fcst'] == true,
+    );
+  }
+}
+
+class StormData {
+  final double? windKt;
+  final double? pressureHpa;
+  final String? observedAt;
+  final double? peakKt;
+  final String? peakAt;
+  final List<StormTrendPoint> trend;
+
+  StormData({
+    this.windKt,
+    this.pressureHpa,
+    this.observedAt,
+    this.peakKt,
+    this.peakAt,
+    this.trend = const [],
+  });
+
+  factory StormData.fromJson(Map<String, dynamic> json) {
+    return StormData(
+      windKt: (json['wind_kt'] is num)
+          ? (json['wind_kt'] as num).toDouble()
+          : double.tryParse(json['wind_kt']?.toString() ?? ''),
+      pressureHpa: (json['pressure_hpa'] is num)
+          ? (json['pressure_hpa'] as num).toDouble()
+          : double.tryParse(json['pressure_hpa']?.toString() ?? ''),
+      observedAt: json['observed_at']?.toString(),
+      peakKt: (json['peak_kt'] is num)
+          ? (json['peak_kt'] as num).toDouble()
+          : double.tryParse(json['peak_kt']?.toString() ?? ''),
+      peakAt: json['peak_at']?.toString(),
+      trend: (json['trend'] is List)
+          ? (json['trend'] as List)
+              .map((e) => StormTrendPoint.fromJson(
+                  e is Map ? Map<String, dynamic>.from(e) : {}))
+              .toList()
+          : [],
+    );
+  }
+}
+
+class TopSignalData {
+  final String? variable;
+  final String? tail;
+  final int? days;
+  final double? returnPeriod;
+  final double? forecast;
+  final String? level;
+  final int? locations;
+
+  TopSignalData({
+    this.variable,
+    this.tail,
+    this.days,
+    this.returnPeriod,
+    this.forecast,
+    this.level,
+    this.locations,
+  });
+
+  factory TopSignalData.fromJson(Map<String, dynamic> json) {
+    return TopSignalData(
+      variable: json['variable']?.toString(),
+      tail: json['tail']?.toString(),
+      days: json['days'] is int
+          ? json['days']
+          : int.tryParse(json['days']?.toString() ?? ''),
+      returnPeriod: (json['return_period'] is num)
+          ? (json['return_period'] as num).toDouble()
+          : double.tryParse(json['return_period']?.toString() ?? ''),
+      forecast: (json['forecast'] is num)
+          ? (json['forecast'] as num).toDouble()
+          : double.tryParse(json['forecast']?.toString() ?? ''),
+      level: json['level']?.toString(),
+      locations: json['locations'] is int
+          ? json['locations']
+          : int.tryParse(json['locations']?.toString() ?? ''),
+    );
+  }
+}
+
 class SovItem {
   String? id;
   String? eventId;
@@ -237,6 +380,14 @@ class SovItem {
   int? impactedLocCount;
   String? dataSourceDate;
   String? runDtg;
+  double? magnitude;
+  List<dynamic>? heatTrend;
+  double? maxFrpMw;
+  int? maxConfidence;
+  StormData? storm;
+  TopSignalData? topSignal;
+  Map<String, dynamic>? impactSummary;
+  int? locCount;
   LocationCoordinates? locationCoordinates;
   CreatedAt? updatedAt;
   CreatedAt? lastUpdateDate;
@@ -253,6 +404,14 @@ class SovItem {
     this.impactedLocCount,
     this.dataSourceDate,
     this.runDtg,
+    this.magnitude,
+    this.heatTrend,
+    this.maxFrpMw,
+    this.maxConfidence,
+    this.storm,
+    this.topSignal,
+    this.impactSummary,
+    this.locCount,
     this.locationCoordinates,
     this.updatedAt,
     this.lastUpdateDate,
@@ -261,6 +420,38 @@ class SovItem {
   });
 
   factory SovItem.fromJson(Map<String, dynamic> json) {
+    double? parsedMag;
+    final rawMag = json['magnitude'] ?? json['mag'];
+    if (rawMag != null) {
+      final candidate = rawMag is num
+          ? rawMag.toDouble()
+          : double.tryParse(rawMag.toString().trim());
+      if (candidate != null && candidate.isFinite && !candidate.isNaN) {
+        parsedMag = candidate;
+      }
+    }
+
+    double? parsedFrp;
+    final rawFrp = (json['fire'] is Map ? json['fire']['max_frp_mw'] : null) ??
+        json['max_frp_mw'];
+    if (rawFrp != null) {
+      final candidate = rawFrp is num
+          ? rawFrp.toDouble()
+          : double.tryParse(rawFrp.toString().trim());
+      if (candidate != null && candidate.isFinite && !candidate.isNaN) {
+        parsedFrp = candidate;
+      }
+    }
+
+    int? parsedConf;
+    final rawConf = (json['fire'] is Map ? json['fire']['max_confidence'] : null) ??
+        json['max_confidence'];
+    if (rawConf is num) {
+      parsedConf = rawConf.toInt();
+    } else if (rawConf != null) {
+      parsedConf = int.tryParse(rawConf.toString().trim());
+    }
+
     return SovItem(
       id: json['id']?.toString() ?? json['event_id']?.toString(),
       eventId: json['event_id']?.toString() ?? json['id']?.toString(),
@@ -273,6 +464,22 @@ class SovItem {
           : int.tryParse(json['impacted_loc_count']?.toString() ?? ''),
       dataSourceDate: json['data_source_date']?.toString(),
       runDtg: json['run_dtg']?.toString(),
+      magnitude: parsedMag,
+      heatTrend: json['heat_trend'] is List ? json['heat_trend'] as List : null,
+      maxFrpMw: parsedFrp,
+      maxConfidence: parsedConf,
+      storm: json['storm'] is Map
+          ? StormData.fromJson(Map<String, dynamic>.from(json['storm']))
+          : null,
+      topSignal: json['top_signal'] is Map
+          ? TopSignalData.fromJson(Map<String, dynamic>.from(json['top_signal']))
+          : null,
+      impactSummary: json['impact_summary'] is Map
+          ? Map<String, dynamic>.from(json['impact_summary'])
+          : null,
+      locCount: json['loc_count'] is int
+          ? json['loc_count']
+          : int.tryParse(json['loc_count']?.toString() ?? ''),
       locationCoordinates: json['location_coordinates'] != null
           ? LocationCoordinates.fromJson(json['location_coordinates'])
           : (json['latitude'] != null ||

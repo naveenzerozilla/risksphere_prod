@@ -13,6 +13,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../design_system/components/custom_appbar.dart';
+import '../../design_system/components/custom_bottom_navbar.dart';
 import '../../design_system/components/custom_drawer.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/job_monitoring_provier.dart';
@@ -183,6 +184,7 @@ class JobMonitoringDashboardState extends State<JobMonitoringDashboard> {
           },
         ),
         drawer: CustomDrawer(),
+        bottomNavigationBar: const CustomBottomNavBar(),
         body: Stack(
           children: [
             Positioned.fill(

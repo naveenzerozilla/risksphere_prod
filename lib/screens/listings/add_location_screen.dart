@@ -390,7 +390,7 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
 
   Future<void> _getData() async {
     await Provider.of<MyLocationListProvider>(context, listen: false)
-      ..fetchIndividualLocationProfile(context, widget.locationId ?? '');
+        .fetchIndividualLocationProfile(context, widget.locationId ?? '');
     final dashboardProvider =
     Provider.of<DashboardProvider>(context, listen: false);
     final userProfileProvider =

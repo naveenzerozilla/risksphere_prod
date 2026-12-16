@@ -18,6 +18,7 @@ import '../../screens/payments/transaction_summary.dart';
 import '../../screens/settings/link_parameter.dart';
 import '../../screens/wildfire/wildfire_screen.dart';
 import '../../screens/earthquake/earthquake_screen.dart';
+import '../../screens/my_toublo/my_toublo_screen.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/global_imports.dart';
 
@@ -493,6 +494,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                         },
                         isSelected: provider.selectedItem == "monitoring_sovs",
                       ),
+
                       isSuperAdmin.toString() == "true" &&
                               userProfileProvider.userData.isIndividual
                                       .toString() !=
