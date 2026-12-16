@@ -94,20 +94,41 @@ class CustomTileProvider1 implements TileProvider {
   }
 
   CustomTileProvider1({required this.baseUrl}) {
-    cleanBaseUrl = baseUrl.replaceAll(RegExp(r'/\d+/\d+/\d+$'), '');
+    cleanBaseUrl = _cleanUrl(baseUrl);
   }
 
-  String getCleanBaseUrl() {
-    return baseUrl.replaceAll(RegExp(r'/\d+/\d+/\d+$'), '');
+  static String _cleanUrl(String url) {
+    return url.replaceAll(RegExp(r'/\d+/\d+/\d+(?=\.|\?|$)'), '');
   }
+
+  String getCleanBaseUrl() => cleanBaseUrl;
+
   Duration get _requestTimeout => const Duration(seconds: 8);
 
   int get _maxRetries => 1;
+
+  String _buildTileUrl(int x, int y, int zoom) {
+    if (cleanBaseUrl.contains('{z}') &&
+        cleanBaseUrl.contains('{x}') &&
+        cleanBaseUrl.contains('{y}')) {
+      return cleanBaseUrl
+          .replaceAll('{z}', '$zoom')
+          .replaceAll('{x}', '$x')
+          .replaceAll('{y}', '$y');
+    } else if (cleanBaseUrl.contains('/z/x/y')) {
+      return cleanBaseUrl.replaceAll('/z/x/y', '/$zoom/$x/$y');
+    } else {
+      return cleanBaseUrl.endsWith('/')
+          ? '$cleanBaseUrl$zoom/$x/$y'
+          : '$cleanBaseUrl/$zoom/$x/$y';
+    }
+  }
+
   @override
   Future<Tile> getTile(int x, int y, int? zoom) async {
     if (zoom == null) return _emptyTile();
 
-    final url = "$cleanBaseUrl/$zoom/$x/$y";
+    final url = _buildTileUrl(x, y, zoom);
 
     final cachedTile = _tileCache[url];
     if (cachedTile != null) {

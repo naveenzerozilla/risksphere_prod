@@ -98,15 +98,14 @@ class _SovListScreenState extends State<SovListScreen>
 
       var provider = Provider.of<SOVListProvider>(context, listen: false);
 
-      provider.page = 1; // start search from page 1
       provider.clearSovList(); // clear old results
 
       await provider.fetchSovList(
         context,
         _sovQuery,
-        1,
-        10,
         '',
+        isRefresh: true,
+        pageSize: 10,
       );
     });
   }
@@ -163,9 +162,8 @@ class _SovListScreenState extends State<SovListScreen>
   _getData() async {
     // Fetch data from API
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<SOVListProvider>(context, listen: false).page = 0;
       Provider.of<SOVListProvider>(context, listen: false)
-          .fetchSovList(context, "", 0, 5, '');
+          .fetchSovList(context, "", '', isRefresh: true, pageSize: 5);
     });
   }
 
@@ -429,8 +427,7 @@ class _SovListScreenState extends State<SovListScreen>
                                 child:
                                     Center(child: CircularProgressIndicator()),
                               );
-                            } else if (sovListProvider.page >=
-                                    sovListProvider.totalPages &&
+                            } else if (!sovListProvider.nextPageExists &&
                                 sovListProvider.sovList.isNotEmpty) {
                               return Column(
                                 children: [
@@ -448,13 +445,11 @@ class _SovListScreenState extends State<SovListScreen>
                                 ],
                               );
                             } else {
-                              sovListProvider.page++;
                               sovListProvider.fetchSovList(
                                 context,
                                 _sovQuery,
-                                sovListProvider.page,
-                                10,
                                 '',
+                                pageSize: 10,
                               );
                               return SizedBox();
                             }
@@ -1050,9 +1045,9 @@ class _SovListScreenState extends State<SovListScreen>
                                     // widget.accountId,
                                     // widget.subAccountId,
                                     _sovQuery,
-                                    sovListProvider.page,
-                                    10,
-                                    '');
+                                    '',
+                                    isRefresh: true,
+                                    pageSize: 10);
                               }
                             },
                           ),
@@ -1099,9 +1094,9 @@ class _SovListScreenState extends State<SovListScreen>
                                     // widget.accountId,
                                     // widget.subAccountId,
                                     _sovQuery,
-                                    sovListProvider.page,
-                                    10,
-                                    '');
+                                    '',
+                                    isRefresh: true,
+                                    pageSize: 10);
                               }
                             },
                           ),

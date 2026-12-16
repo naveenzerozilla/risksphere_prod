@@ -4,7 +4,9 @@ import 'package:RiskSphere/screens/home/dashboard_screen.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../main.dart';
 import '../models/initial_data_model.dart' hide Config;
@@ -12,6 +14,8 @@ import '../screens/onboarding/create_account_screen.dart';
 import 'package:http/http.dart' as http;
 import '../utils/global_imports.dart' hide CompanyType;
 import 'package:RiskSphere/utils/appcheckService.dart';
+import 'package:RiskSphere/service/push_notification_service.dart';
+import '../utils/env.dart';
 
 class AuthNotifier extends ChangeNotifier {
   ValueNotifier<List<Companies>> companyOptionsNotifier = ValueNotifier([]);
@@ -19,7 +23,11 @@ class AuthNotifier extends ChangeNotifier {
   List<Companies> filteredCompanyOptions = [];
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  static const String _webClientId =
+      '733517635954-chitpo2r6uilu6gma1pg1qrlfotj66es.apps.googleusercontent.com';
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    serverClientId: _webClientId,
+  );
   final FlutterAppAuth _appAuth = FlutterAppAuth();
   String? accessToken;
   Map<String, dynamic>? userProfile;
@@ -196,7 +204,7 @@ class AuthNotifier extends ChangeNotifier {
   Future<void> fetchIndividualRoles() async {
     try {
       final response = await http.get(
-        Uri.parse("${AppConstant.baseURL}/send_default_data_v2"),
+        Uri.parse("${AppConstant.baseURL}/send_default_data"),
         headers: {'Accept': 'application/json'},
       );
 
@@ -246,10 +254,10 @@ class AuthNotifier extends ChangeNotifier {
   }
 
   Future<void> submitSupportRequest(
-    BuildContext context,
-    String subject,
-    String message,
-  ) async {
+      BuildContext context,
+      String subject,
+      String message,
+      ) async {
     var typography = CustomTypography(context);
 
     try {
@@ -306,7 +314,7 @@ class AuthNotifier extends ChangeNotifier {
     try {
       final response = await http.get(
         Uri.parse(
-          "${AppConstant.baseURL}/send_default_data_v2?name=${Uri.encodeComponent(name)}",
+          "${AppConstant.baseURL}/send_default_data?name=${Uri.encodeComponent(name)}",
         ),
         headers: {
           'Content-Type': 'application/json',
@@ -368,14 +376,11 @@ class AuthNotifier extends ChangeNotifier {
         notifyListeners();
       });
 
-      print("================ LOGIN DETAILS ================");
-      print("Authenticating with Firebase Auth...");
       print("Email: $email");
-      print("Password: [REDACTED]");
-      print("===============================================");
+
 
       final UserCredential userCredential =
-          await _auth.signInWithEmailAndPassword(
+      await _auth.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -396,7 +401,6 @@ class AuthNotifier extends ChangeNotifier {
           ),
         );
 
-        final _googleSignIn = GoogleSignIn();
         var isSignedIn = await _googleSignIn.isSignedIn();
         if (isSignedIn) await _googleSignIn.disconnect();
 
@@ -426,9 +430,8 @@ class AuthNotifier extends ChangeNotifier {
 
         await _auth.signOut();
 
-        final googleSignIn = GoogleSignIn();
-        if (await googleSignIn.isSignedIn()) {
-          await googleSignIn.disconnect();
+        if (await _googleSignIn.isSignedIn()) {
+          await _googleSignIn.disconnect();
         }
 
         notifyListeners();
@@ -488,29 +491,28 @@ class AuthNotifier extends ChangeNotifier {
                                     );
                                   }
 
-                                  final _googleSignIn = GoogleSignIn();
                                   var isSignedIn =
-                                      await _googleSignIn.isSignedIn();
+                                  await _googleSignIn.isSignedIn();
 
                                   if (isSignedIn)
                                     await _googleSignIn.disconnect();
                                   await _auth.signOut();
 
                                   Future.delayed(Duration(milliseconds: 500),
-                                      () {
-                                    if (Navigator.canPop(context)) {
-                                      Navigator.pop(context);
-                                    }
-                                  });
+                                          () {
+                                        if (Navigator.canPop(context)) {
+                                          Navigator.pop(context);
+                                        }
+                                      });
                                 },
                                 child: isRemindLoading
                                     ? Center(
-                                        child: CircularProgressIndicator(
-                                            color: Colors.white))
+                                    child: CircularProgressIndicator(
+                                        color: Colors.white))
                                     : Text(
-                                        LanguageService.getTranslated(context,
-                                            "login_admin_not_verified_remind_button"),
-                                      ),
+                                  LanguageService.getTranslated(context,
+                                      "login_admin_not_verified_remind_button"),
+                                ),
                               ),
                             ),
                           ],
@@ -522,9 +524,8 @@ class AuthNotifier extends ChangeNotifier {
                               child: CustomButton(
                                   type: ButtonType.text,
                                   onPressed: () async {
-                                    final _googleSignIn = GoogleSignIn();
                                     var isSignedIn =
-                                        await _googleSignIn.isSignedIn();
+                                    await _googleSignIn.isSignedIn();
                                     if (isSignedIn)
                                       await _googleSignIn.disconnect();
                                     await _auth.signOut();
@@ -537,7 +538,7 @@ class AuthNotifier extends ChangeNotifier {
                                         MaterialPageRoute(
                                             builder: (context) =>
                                                 SplashScreen()),
-                                        (route) => false);
+                                            (route) => false);
                                   },
                                   child: Text(
                                     LanguageService.getTranslated(context,
@@ -562,7 +563,7 @@ class AuthNotifier extends ChangeNotifier {
 
       await SharedPreferenceService.setClaims(claims);
       await SharedPreferenceService.getAllClaims();
-      unawaited(initFCM(_user!.uid));
+      unawaited(PushNotificationService.initFCM(_user!.uid));
       _isSigningIn = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         notifyListeners();
@@ -594,10 +595,10 @@ class AuthNotifier extends ChangeNotifier {
       await _googleSignIn.signOut(); // optional but safe
 
       final GoogleSignInAccount? googleSignInAccount =
-          await _googleSignIn.signIn();
+      await _googleSignIn.signIn();
       if (googleSignInAccount != null) {
         final GoogleSignInAuthentication googleSignInAuthentication =
-            await googleSignInAccount.authentication;
+        await googleSignInAccount.authentication;
 
         final AuthCredential credential = GoogleAuthProvider.credential(
           accessToken: googleSignInAuthentication.accessToken,
@@ -605,72 +606,105 @@ class AuthNotifier extends ChangeNotifier {
         );
 
         final UserCredential userCredential =
-            await _auth.signInWithCredential(credential);
+        await _auth.signInWithCredential(credential);
 
         _user = userCredential.user;
         log('user: $userCredential');
         print('Is new user? ${userCredential.additionalUserInfo?.isNewUser}');
 
-        IdTokenResult token = await userCredential.user!.getIdTokenResult();
+        IdTokenResult token = await userCredential.user!.getIdTokenResult(true);
         Map<String, dynamic>? claims = token.claims ?? {};
         log("Claims: $claims");
 
         await SharedPreferenceService.setClaims(claims);
         await SharedPreferenceService.getAllClaims();
-        unawaited(initFCM(_user!.uid));
+        unawaited(PushNotificationService.initFCM(_user!.uid));
 
         print('Is Individual? ${claims['isIndividual']}');
 
-        if (claims['isIndividual'] == null) {
-          isNewUser = true;
-          // Navigate to create account screen and pass the user data
-          await Navigator.push(
-            context!,
-            MaterialPageRoute(
-              builder: (context) => CreateAccountScreen(
-                userCredential: userCredential,
+        _isSigningInGoogle = false;
+        notifyListeners();
+
+        if (context != null && context.mounted) {
+          if (claims['isIndividual'] == null) {
+            isNewUser = true;
+            // Navigate to create account screen and pass the user data
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => CreateAccountScreen(
+                  userCredential: userCredential,
+                ),
               ),
-            ),
-          );
-        } else {
-          isNewUser = false;
-          await Navigator.pushAndRemoveUntil(
-            context!,
-            MaterialPageRoute(builder: (context) => DashboardScreen()),
-            (route) => false,
-          );
+            );
+          } else {
+            isNewUser = false;
+            await Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (context) => DashboardScreen()),
+                  (route) => false,
+            );
+          }
         }
       } else {
         if (context != null && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Google Sign-In returned null (canceled or config mismatch).'),
-            ),
-          );
+          try {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Google Sign-In canceled.'),
+              ),
+            );
+          } catch (_) {}
         }
       }
     } on FirebaseAuthException catch (e) {
-      print("Error signing in with Google: $e");
+      print("Error signing in with Google: Code: ${e.code} | Message: ${e.message} | Email: ${e.email}");
+      String errorMessage = e.message ?? 'An error occurred during Google sign in.';
+      if (e.code == 'account-exists-with-different-credential') {
+        errorMessage = 'An account already exists with the email address ${e.email ?? ''}. Please sign in using the provider associated with this email address.';
+      }
+      Fluttertoast.showToast(
+        msg: errorMessage,
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.BOTTOM,
+        backgroundColor: Colors.red,
+        textColor: Colors.white,
+        fontSize: 16.0,
+      );
       if (context != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message ?? 'An error occurred.'),
-          ),
-        );
+        try {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errorMessage),
+            ),
+          );
+        } catch (_) {}
       }
     } catch (e) {
       print(e);
       print("Error signing in with Google: $e");
+      Fluttertoast.showToast(
+        msg: 'Google Sign-In Error: $e',
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.BOTTOM,
+        backgroundColor: Colors.red,
+        textColor: Colors.white,
+        fontSize: 16.0,
+      );
       if (context != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Google Sign-In Error: $e'),
-          ),
-        );
+        try {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Google Sign-In Error: $e'),
+            ),
+          );
+        } catch (_) {}
       }
     } finally {
-      _isSigningInGoogle = false;
-      notifyListeners();
+      if (_isSigningInGoogle) {
+        _isSigningInGoogle = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -679,25 +713,84 @@ class AuthNotifier extends ChangeNotifier {
       _isSigningInMicrosoft = true;
       notifyListeners();
 
-      final microsoftProvider = MicrosoftAuthProvider();
+      final tenantId = dotenv.env['MS_TENANT_ID'] ?? Env.get('MS_TENANT_ID');
+      final clientId = dotenv.env['MS_CLIENT_ID'] ?? Env.get('MS_CLIENT_ID');
 
-      microsoftProvider.addScope('email');
-      microsoftProvider.addScope('openid');
-      microsoftProvider.addScope('profile');
-      microsoftProvider.addScope('User.Read');
+      UserCredential? userCredential;
 
-      UserCredential userCredential;
       if (kIsWeb) {
-        userCredential =
-            await FirebaseAuth.instance.signInWithPopup(microsoftProvider);
+        final microsoftProvider = MicrosoftAuthProvider();
+        microsoftProvider.setCustomParameters({
+          'tenant': (tenantId.isNotEmpty) ? tenantId : 'common',
+        });
+        microsoftProvider.addScope('email');
+        microsoftProvider.addScope('openid');
+        microsoftProvider.addScope('profile');
+        microsoftProvider.addScope('User.Read');
+
+        userCredential = await FirebaseAuth.instance.signInWithPopup(microsoftProvider);
       } else {
-        userCredential =
-            await FirebaseAuth.instance.signInWithProvider(microsoftProvider);
+        // Native Mobile (Android & iOS): Use AppAuth PKCE token exchange to avoid Firebase web handler sessionStorage error
+        try {
+          if (clientId.isNotEmpty) {
+            final discoveryUrl = "https://login.microsoftonline.com/${tenantId.isNotEmpty ? tenantId : 'common'}/v2.0/.well-known/openid-configuration";
+            final msRedirectUrl = (Env.get('MS_REDIRECT_URL').isNotEmpty && !Env.get('MS_REDIRECT_URL').startsWith('http'))
+                ? Env.get('MS_REDIRECT_URL')
+                : "com.risksphere.green://oauth2redirect";
+
+            debugPrint("Executing AppAuth Microsoft OAuth for clientId: $clientId, redirectUrl: $msRedirectUrl");
+
+            final result = await _appAuth.authorizeAndExchangeCode(
+              AuthorizationTokenRequest(
+                clientId,
+                msRedirectUrl,
+                discoveryUrl: discoveryUrl,
+                scopes: ['openid', 'profile', 'email', 'User.Read'],
+                promptValues: ['login'],
+              ),
+            );
+
+            if (result != null && (result.idToken != null || result.accessToken != null)) {
+              final credential = OAuthProvider('microsoft.com').credential(
+                idToken: result.idToken,
+                accessToken: result.accessToken,
+              );
+              userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
+            }
+          }
+        } catch (e) {
+          debugPrint("AppAuth Microsoft sign-in error, trying signInWithProvider fallback: $e");
+        }
+
+        // Fallback to signInWithProvider if userCredential is still null
+        if (userCredential == null) {
+          final microsoftProvider = MicrosoftAuthProvider();
+          microsoftProvider.setCustomParameters({
+            'tenant': (tenantId.isNotEmpty) ? tenantId : 'common',
+          });
+          microsoftProvider.addScope('email');
+          microsoftProvider.addScope('openid');
+          microsoftProvider.addScope('profile');
+          microsoftProvider.addScope('User.Read');
+
+          userCredential = await FirebaseAuth.instance.signInWithProvider(microsoftProvider);
+        }
       }
 
-      // Handle user data or token claims if necessary
-      // Example:
-      IdTokenResult token = await userCredential.user!.getIdTokenResult();
+      if (userCredential.user == null) {
+        if (context != null && context.mounted) {
+          try {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Microsoft sign in failed or was canceled.'),
+              ),
+            );
+          } catch (_) {}
+        }
+        return;
+      }
+
+      IdTokenResult token = await userCredential.user!.getIdTokenResult(true);
       Map<String, dynamic>? claims = token.claims ?? {};
       log("Claims: $claims");
 
@@ -705,36 +798,59 @@ class AuthNotifier extends ChangeNotifier {
       await SharedPreferenceService.getAllClaims();
 
       _user = userCredential.user;
+
+      _isSigningInMicrosoft = false;
+      notifyListeners();
+
+      if (context == null || !context.mounted) return;
+
       if (claims['isIndividual'] == null) {
         isNewUser = true;
         Navigator.push(
-          context!,
+          context,
           MaterialPageRoute(
             builder: (context) => CreateAccountScreen(
-              userCredential: userCredential,
+              userCredential: userCredential!,
             ),
           ),
         );
       } else {
         isNewUser = false;
         await Navigator.pushAndRemoveUntil(
-          context!,
+          context,
           MaterialPageRoute(builder: (context) => DashboardScreen()),
           (route) => false,
         );
       }
     } on FirebaseAuthException catch (e) {
-      print("Error signing in with Microsoft: Code: ${e.code} | Message: ${e.message} | Email: ${e.email} | Details: ${e.toString()}");
-      if (context != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message ?? 'An error occurred'),
-          ),
-        );
+      debugPrint("Error signing in with Microsoft: Code: ${e.code} | Message: ${e.message}");
+      String errorMessage = e.message ?? 'An error occurred during Microsoft sign in.';
+      if (e.code == 'account-exists-with-different-credential') {
+        errorMessage = 'An account already exists with the email address ${e.email ?? ''}. Please sign in using the provider associated with this email address.';
       }
+      Fluttertoast.showToast(
+        msg: errorMessage,
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.BOTTOM,
+        backgroundColor: Colors.red,
+        textColor: Colors.white,
+        fontSize: 16.0,
+      );
+    } catch (e, stackTrace) {
+      debugPrint("Error signing in with Microsoft: $e\n$stackTrace");
+      Fluttertoast.showToast(
+        msg: 'Microsoft Sign-In Error: $e',
+        toastLength: Toast.LENGTH_LONG,
+        gravity: ToastGravity.BOTTOM,
+        backgroundColor: Colors.red,
+        textColor: Colors.white,
+        fontSize: 16.0,
+      );
     } finally {
-      _isSigningInMicrosoft = false;
-      notifyListeners();
+      if (_isSigningInMicrosoft) {
+        _isSigningInMicrosoft = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -834,7 +950,7 @@ class AuthNotifier extends ChangeNotifier {
     final FirebaseAuth _auth = FirebaseAuth.instance;
     try {
       UserCredential userCredential =
-          await _auth.createUserWithEmailAndPassword(
+      await _auth.createUserWithEmailAndPassword(
         email: email,
         password: 'TemporaryPassword123!', // Use a temporary password
       );
@@ -851,6 +967,41 @@ class AuthNotifier extends ChangeNotifier {
         // If account creation fails for any other reason, return false
         return false;
       }
+    }
+  }
+
+  Future<dynamic> _callAddRoleAtUserCreate(Map<String, dynamic> body) async {
+    try {
+      final headers = await CommonHeaders.createHeaders();
+      final response = await http.post(
+        Uri.parse('${AppConstant.baseURL}/add_role_at_user_create'),
+        headers: headers,
+        body: jsonEncode({"data": body}),
+      );
+
+      print("add_role_at_user_create status: ${response.statusCode}");
+      print("add_role_at_user_create response: ${response.body}");
+
+      Map<String, dynamic> decoded;
+      try {
+        decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      } catch (_) {
+        throw BackendException(
+          "Server returned an error (${response.statusCode}). Please try again later.",
+          response.statusCode,
+        );
+      }
+
+      if (response.statusCode != 200) {
+        final errorMsg = decoded['error'] ?? decoded['message'] ?? 'Failed to assign role. Please try again.';
+        throw BackendException(errorMsg.toString(), response.statusCode);
+      }
+      return decoded['data'];
+    } on BackendException {
+      rethrow;
+    } catch (e, stackTrace) {
+      print("Error in _callAddRoleAtUserCreate: $e\n$stackTrace");
+      throw BackendException("An error occurred during account creation. Please try again.", 500);
     }
   }
 
@@ -883,19 +1034,28 @@ class AuthNotifier extends ChangeNotifier {
       };
       log("body: ${jsonEncode(body)}");
 
-      // Call the Firebase Cloud Function
-      final HttpsCallable callable = FirebaseFunctions.instance
-          .httpsCallable('add_role_at_user_create_v2');
-      final result = await callable.call(body);
+      final resultData = await _callAddRoleAtUserCreate(body);
 
-      print('Cloud Function result: ${result.data}');
+      print('Cloud Function result: $resultData');
 
       _user = userCredential.user;
       _isSigningUp = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         notifyListeners();
       });
-      return result.data;
+      return resultData?.toString() ?? '';
+    } on BackendException catch (e) {
+      _isSigningUp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
+      print('BackendException signing up: ${e.message}');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+      return '';
     } on FirebaseAuthException catch (e) {
       _isSigningUp = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -904,12 +1064,28 @@ class AuthNotifier extends ChangeNotifier {
 
       // Handle error
       print('Error signing up: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message!),
-        ),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? 'Authentication error'),
+          ),
+        );
+      }
 
+      return '';
+    } catch (e) {
+      _isSigningUp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
+      print('Error signing up: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Registration Error: ${e.toString()}'),
+          ),
+        );
+      }
       return '';
     }
   }
@@ -944,19 +1120,28 @@ class AuthNotifier extends ChangeNotifier {
       };
       log("body: ${jsonEncode(body)}");
 
-      // Call the Firebase Cloud Function
-      final HttpsCallable callable = FirebaseFunctions.instance
-          .httpsCallable('add_role_at_user_create_v2');
-      final result = await callable.call(body);
+      final resultData = await _callAddRoleAtUserCreate(body);
 
-      print('Cloud Function result: ${result.data}');
+      print('Cloud Function result: $resultData');
 
       _user = userCredential.user;
       _isSigningUp = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         notifyListeners();
       });
-      return result.data;
+      return resultData?.toString() ?? '';
+    } on BackendException catch (e) {
+      _isSigningUp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
+      print('BackendException signing up: ${e.message}');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+      return '';
     } on FirebaseAuthException catch (e) {
       _isSigningUp = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -965,12 +1150,28 @@ class AuthNotifier extends ChangeNotifier {
 
       // Handle error
       print('Error signing up: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message!),
-        ),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? 'Authentication error'),
+          ),
+        );
+      }
 
+      return '';
+    } catch (e) {
+      _isSigningUp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
+      print('Error signing up: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Registration Error: ${e.toString()}'),
+          ),
+        );
+      }
       return '';
     }
   }
@@ -1004,19 +1205,28 @@ class AuthNotifier extends ChangeNotifier {
       };
       log("body: ${jsonEncode(body)}");
 
-      // Call the Firebase Cloud Function
-      final HttpsCallable callable = FirebaseFunctions.instance
-          .httpsCallable('add_role_at_user_create_v2');
-      final result = await callable.call(body);
+      final resultData = await _callAddRoleAtUserCreate(body);
 
-      print('Cloud Function result: ${result.data}');
+      print('Cloud Function result: $resultData');
 
       _user = userCredential.user;
       _isSigningUp = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         notifyListeners();
       });
-      return result.data;
+      return resultData?.toString() ?? '';
+    } on BackendException catch (e) {
+      _isSigningUp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
+      print('BackendException signing up: ${e.message}');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+      return '';
     } on FirebaseAuthException catch (e) {
       _isSigningUp = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1025,12 +1235,28 @@ class AuthNotifier extends ChangeNotifier {
 
       // Handle error
       print('Error signing up: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message!),
-        ),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? 'Authentication error'),
+          ),
+        );
+      }
 
+      return '';
+    } catch (e) {
+      _isSigningUp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
+      print('Error signing up: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Registration Error: ${e.toString()}'),
+          ),
+        );
+      }
       return '';
     }
   }
@@ -1055,7 +1281,7 @@ class AuthNotifier extends ChangeNotifier {
 
       // Create a new user with email and password
       final UserCredential userCredential =
-          await _auth.createUserWithEmailAndPassword(
+      await _auth.createUserWithEmailAndPassword(
         email: mail,
         password: password,
       );
@@ -1075,17 +1301,14 @@ class AuthNotifier extends ChangeNotifier {
       };
       log("body: ${jsonEncode(body)}");
 
-      // Call the Firebase Cloud Function
-      final HttpsCallable callable = FirebaseFunctions.instance
-          .httpsCallable('add_role_at_user_create_v2');
-      final result = await callable.call(body);
+      final resultData = await _callAddRoleAtUserCreate(body);
 
-      print('Cloud Function result: ${result.data}');
-      if (result.data == 'role_assigned') {
+      print('Cloud Function result: $resultData');
+      if (resultData == 'role_assigned') {
         //Send email to verify
         // await userCredential.user?.sendEmailVerification();
         final url =
-            '${AppConstant.baseURL}/sendEmail_to_client_v2?type=email_verification&email=$mail';
+            '${AppConstant.baseURL}/sendEmail_to_client?type=email_verification&email=$mail';
         final response = await http.get(Uri.parse(url));
         print("Email verification response: ${response.body}");
         showDialog(
@@ -1098,16 +1321,16 @@ class AuthNotifier extends ChangeNotifier {
                 Platform.isIOS
                     ? "Account Created"
                     : isApplicableForTrial
-                        ? 'Enjoy your ${trialPeriodDays}-day free trial!'
-                        : 'Check your inbox.',
+                    ? 'Enjoy your ${trialPeriodDays}-day free trial!'
+                    : 'Check your inbox.',
                 style: typography.H6.copyWith(color: Colors.white),
               ),
               content: Text(
                 Platform.isIOS
                     ? "Activate email by clicking link sent."
                     : isApplicableForTrial
-                        ? 'Trial account created with full features. Upgrade for continued access or remain free after ${trialPeriodDays} days. Activate email by clicking link sent.'
-                        : 'We just sent you an email to confirm your account. Check your registered email address "${obscureEmail(mail)}" to complete the process.',
+                    ? 'Trial account created with full features. Upgrade for continued access or remain free after ${trialPeriodDays} days. Activate email by clicking link sent.'
+                    : 'We just sent you an email to confirm your account. Check your registered email address "${obscureEmail(mail)}" to complete the process.',
                 style: typography.Body1.copyWith(color: Colors.white),
               ),
               actions: [
@@ -1229,29 +1452,29 @@ class AuthNotifier extends ChangeNotifier {
 
   /// Registration for Corporate
   Future<void> signUpCorporateWithEmailAndPassword(
-    dynamic companyId,
-    String companyLegalName,
-    String companyTypeName,
-    String companyDisplayName,
-    String adminName,
-    String adminEmail,
-    String adminCountryCode,
-    String adminPhone,
-    String adminPassword,
-    Roles? roles,
-    BuildContext context,
-    Companies? selectedCompany,
-    bool isApplicableForTrial,
-    int trialPeriodDays,
-    String? selectedCorporateCountryName,
-    String? companyTypeId,
-  ) async {
+      dynamic companyId,
+      String companyLegalName,
+      String companyTypeName,
+      String companyDisplayName,
+      String adminName,
+      String adminEmail,
+      String adminCountryCode,
+      String adminPhone,
+      String adminPassword,
+      Roles? roles,
+      BuildContext context,
+      Companies? selectedCompany,
+      bool isApplicableForTrial,
+      int trialPeriodDays,
+      String? selectedCorporateCountryName,
+      String? companyTypeId,
+      ) async {
     try {
       _isSigningUp = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => notifyListeners());
 
       final UserCredential userCredential =
-          await _auth.createUserWithEmailAndPassword(
+      await _auth.createUserWithEmailAndPassword(
         email: adminEmail,
         password: adminPassword,
       );
@@ -1308,9 +1531,9 @@ class AuthNotifier extends ChangeNotifier {
           "isAnonymous": user.isAnonymous,
           "metadata": {
             "createdAt":
-                user.metadata.creationTime?.millisecondsSinceEpoch.toString(),
+            user.metadata.creationTime?.millisecondsSinceEpoch.toString(),
             "lastLoginAt":
-                user.metadata.lastSignInTime?.millisecondsSinceEpoch.toString(),
+            user.metadata.lastSignInTime?.millisecondsSinceEpoch.toString(),
           },
           "phoneNumber": user.phoneNumber,
           "photoURL": user.photoURL,
@@ -1318,13 +1541,13 @@ class AuthNotifier extends ChangeNotifier {
           "tenantId": user.tenantId,
           "providerData": user.providerData
               .map((e) => {
-                    "providerId": e.providerId,
-                    "uid": e.uid,
-                    "email": e.email,
-                    "displayName": e.displayName,
-                    "phoneNumber": e.phoneNumber,
-                    "photoURL": e.photoURL,
-                  })
+            "providerId": e.providerId,
+            "uid": e.uid,
+            "email": e.email,
+            "displayName": e.displayName,
+            "phoneNumber": e.phoneNumber,
+            "photoURL": e.photoURL,
+          })
               .toList(),
           "uId": user.uid,
         },
@@ -1338,12 +1561,13 @@ class AuthNotifier extends ChangeNotifier {
       /// DEBUG
       print(const JsonEncoder.withIndent('  ').convert({"data": payload}));
 
-      /// 3️⃣ CALL CLOUD FUNCTION
+      /// 3️⃣ CALL CLOUD FUNCTION WITH AUTH HEADERS
+      final headers = await CommonHeaders.createHeaders();
       final response = await http.post(
         Uri.parse(
-          '${AppConstant.baseURL}/add_role_at_user_create_v2',
+          '${AppConstant.baseURL}/add_role_at_user_create',
         ),
-        headers: {"Content-Type": "application/json"},
+        headers: headers,
         body: jsonEncode({"data": payload}),
       );
 
@@ -1364,7 +1588,7 @@ class AuthNotifier extends ChangeNotifier {
       /// 6️⃣ SUCCESS FLOW
       if (decodedResponse['data'] == 'role_assigned') {
         final url =
-            '${AppConstant.baseURL}/sendEmail_to_client_v2?type=email_verification&email=$adminEmail';
+            '${AppConstant.baseURL}/sendEmail_to_client?type=email_verification&email=$adminEmail';
         await http.get(Uri.parse(url));
 
         if (initialData != null &&
@@ -1380,14 +1604,14 @@ class AuthNotifier extends ChangeNotifier {
                   isApplicableForTrial
                       ? 'Enjoy your ${trialPeriodDays}-day free trial!'
                       : LanguageService.getTranslated(
-                          context, "login_check_your_inbox_dialog_title"),
+                      context, "login_check_your_inbox_dialog_title"),
                   style: typography.H6.copyWith(color: Colors.white),
                 ),
                 content: Text(
                   isApplicableForTrial
                       ? 'Trial account created with full features. Upgrade for continued access or remain free after ${trialPeriodDays} days. Activate email by clicking link sent.'
                       : LanguageService.getTranslated(
-                          context, "login_check_your_inbox_dialog_description"),
+                      context, "login_check_your_inbox_dialog_description"),
                   style: typography.Body1.copyWith(color: Colors.white),
                 ),
                 actions: [
@@ -1431,14 +1655,14 @@ class AuthNotifier extends ChangeNotifier {
                   isApplicableForTrial
                       ? 'Enjoy your ${trialPeriodDays}-day free trial!'
                       : LanguageService.getTranslated(
-                          context, "login_check_your_inbox_dialog_title"),
+                      context, "login_check_your_inbox_dialog_title"),
                   style: typography.H6.copyWith(color: Colors.white),
                 ),
                 content: Text(
                   isApplicableForTrial
                       ? 'Trial account created with full features. Upgrade for continued access or remain free after ${trialPeriodDays} days. Activate email by clicking link sent.'
                       : LanguageService.getTranslated(context,
-                          "login_registration_request_dialog_description"),
+                      "login_registration_request_dialog_description"),
                   style: typography.Body1.copyWith(color: Colors.white),
                 ),
                 actions: [
@@ -1483,7 +1707,7 @@ class AuthNotifier extends ChangeNotifier {
                 ),
                 content: Text(
                   LanguageService.getTranslated(context,
-                          "login_registration_request_dialog_description_part_1") +
+                      "login_registration_request_dialog_description_part_1") +
                       "${obscureEmail(adminEmail)}" +
                       LanguageService.getTranslated(context,
                           "login_registration_request_dialog_description_part_2"),
@@ -1556,7 +1780,7 @@ class AuthNotifier extends ChangeNotifier {
   Future<void> initialOptions() async {
     try {
       final HttpsCallable callable =
-          FirebaseFunctions.instance.httpsCallable('send_default_data_v2');
+      FirebaseFunctions.instance.httpsCallable('send_default_data');
       final result = await callable.call();
       log('Cloud Function result: ${json.encode(result.data)}');
       print('Cloud Function result: ${json.encode(result.data)}');
@@ -1618,20 +1842,12 @@ class AuthNotifier extends ChangeNotifier {
       if (_auth.currentUser == null) {
         return "server_error";
       }
-      // if (_auth.currentUser == null) {
-      //   print("User is not authenticated.");
-      //   return "";
-      // }
+
 
       final HttpsCallable callable =
-          FirebaseFunctions.instance.httpsCallable('assignClaims_v2');
+      FirebaseFunctions.instance.httpsCallable('assignClaims');
 
       String? token = await _auth.currentUser!.getIdToken(false);
-
-      print("================ CALLABLE: assignClaims_v2 ================");
-      print("URL: HTTPS Callable Function (assignClaims_v2)");
-      print("Payload data: {'Authorization': 'Bearer ${token != null ? (token.substring(0, 15) + "...") : "null"}'}");
-      print("==========================================================");
 
       HttpsCallableResult response = await callable.call(<String, dynamic>{
         'Authorization': 'Bearer ${token ?? ""}',
@@ -1649,44 +1865,58 @@ class AuthNotifier extends ChangeNotifier {
       await Future.wait([
         SharedPreferenceService.setUserLicense(
             (data['has_user_license_count'] != null &&
-                        data['has_user_license_count'] is Map
-                    ? data['has_user_license_count']['left_credits']
-                    : 0)
+                data['has_user_license_count'] is Map
+                ? data['has_user_license_count']['left_credits']
+                : 0)
                 .toString()),
         SharedPreferenceService.setGeocodingLicense(
             (data['has_geocoding_license_count'] != null &&
-                        data['has_geocoding_license_count'] is Map
-                    ? data['has_geocoding_license_count']['left_credits']
-                    : 0)
+                data['has_geocoding_license_count'] is Map
+                ? data['has_geocoding_license_count']['left_credits']
+                : 0)
                 .toString()),
         SharedPreferenceService.setHazardLicense(
             (data['has_hazard_license_count'] != null &&
-                        data['has_hazard_license_count'] is Map
-                    ? data['has_hazard_license_count']['left_credits']
-                    : 0)
+                data['has_hazard_license_count'] is Map
+                ? data['has_hazard_license_count']['left_credits']
+                : 0)
                 .toString()),
+        SharedPreferenceService.setKineticast(
+            ((data['fire_kineticast'] ?? data['wildfire_kineticast'] ?? data['wildfire']) != null &&
+                (data['fire_kineticast'] ?? data['wildfire_kineticast'] ?? data['wildfire']) is Map
+                ? (data['fire_kineticast'] ?? data['wildfire_kineticast'] ?? data['wildfire'])['left_credits']
+                : 0)
+                .toString()),
+
         SharedPreferenceService.setHurricane(
             (data['hurricane_kineticast'] != null &&
-                        data['hurricane_kineticast'] is Map
-                    ? data['hurricane_kineticast']['left_credits']
-                    : 0)
+                data['hurricane_kineticast'] is Map
+                ? data['hurricane_kineticast']['left_credits']
+                : 0)
                 .toString()),
         SharedPreferenceService.setEarthquake(
             (data['earthquake_usgs'] != null && data['earthquake_usgs'] is Map
-                    ? data['earthquake_usgs']['left_credits']
-                    : 0)
+                ? data['earthquake_usgs']['left_credits']
+                : 0)
                 .toString()),
         SharedPreferenceService.setHasImpromentLicenseCount(
             (data['has_improvement_license_count'] != null &&
-                        data['has_improvement_license_count'] is Map
-                    ? data['has_improvement_license_count']['left_credits']
-                    : 0)
+                data['has_improvement_license_count'] is Map
+                ? data['has_improvement_license_count']['left_credits']
+                : 0)
                 .toString()),
         SharedPreferenceService.setHazardHubLicense(
             (data['has_hazard_hub_license'] != null &&
-                        data['has_hazard_hub_license'] is Map
-                    ? data['has_hazard_hub_license']['left_credits']
-                    : 0)
+                data['has_hazard_hub_license'] is Map
+                ? data['has_hazard_hub_license']['left_credits']
+                : 0)
+                .toString()),
+        SharedPreferenceService.setAiAssistantTokens(
+            ((data['ai_assistant'] ?? data['data']?['ai_assistant']) != null &&
+                (data['ai_assistant'] ?? data['data']?['ai_assistant']) is Map
+                ? ((data['ai_assistant'] ?? data['data']?['ai_assistant'])['left_tokens'] ??
+                    (((data['ai_assistant'] ?? data['data']?['ai_assistant'])['left_credits'] as num? ?? 0) * 1000).round())
+                : 0)
                 .toString()),
 
         // "total_trial_days": 7,
@@ -1737,11 +1967,14 @@ class AuthNotifier extends ChangeNotifier {
         SharedPreferenceService.setTrialPeriodStartDate(
           data['trial_period_start_date'] != null
               ? Timestamp(
-                  data['trial_period_start_date']['_seconds'],
-                  data['trial_period_start_date']['_nanoseconds'],
-                )
+            data['trial_period_start_date']['_seconds'],
+            data['trial_period_start_date']['_nanoseconds'],
+          )
               : null,
-        )
+        ),
+
+
+
       ]);
 
       // Parallel trial info saving
@@ -1780,7 +2013,7 @@ class AuthNotifier extends ChangeNotifier {
       // Get the ID token of the current user
       String? idToken = await user.getIdToken();
 
-      final url = '${AppConstant.baseURL}/sendEmail_to_client_v2?type=remind';
+      final url = '${AppConstant.baseURL}/sendEmail_to_client?type=remind';
 
       // Set the headers including the Authorization header with the token
       final headers = {
@@ -1794,7 +2027,7 @@ class AuthNotifier extends ChangeNotifier {
       });
 
       final response =
-          await http.post(Uri.parse(url), headers: headers, body: body);
+      await http.post(Uri.parse(url), headers: headers, body: body);
 
       // Handle the response
       if (response.statusCode == 200) {
@@ -1830,13 +2063,13 @@ extension UserCredentialExtension on UserCredential {
       'photoURL': user?.photoURL,
       'providerData': user?.providerData
           .map((userInfo) => {
-                'displayName': userInfo.displayName,
-                'email': userInfo.email,
-                'phoneNumber': userInfo.phoneNumber,
-                'photoURL': userInfo.photoURL,
-                'providerId': userInfo.providerId,
-                'uid': userInfo.uid,
-              })
+        'displayName': userInfo.displayName,
+        'email': userInfo.email,
+        'phoneNumber': userInfo.phoneNumber,
+        'photoURL': userInfo.photoURL,
+        'providerId': userInfo.providerId,
+        'uid': userInfo.uid,
+      })
           .toList(),
       'refreshToken': user?.refreshToken,
       'tenantId': user?.tenantId,
@@ -1850,16 +2083,16 @@ extension UserCredentialExtension on UserCredential {
       },
       'credential': credential is EmailAuthCredential
           ? {
-              'email': (credential).email,
-              'password': (credential).password,
-            }
+        'email': (credential).email,
+        'password': (credential).password,
+      }
           : credential is GoogleAuthCredential
-              ? {
-                  'accessToken':
-                      (credential).accessToken,
-                  'idToken': (credential).idToken,
-                }
-              : null,
+          ? {
+        'accessToken':
+        (credential).accessToken,
+        'idToken': (credential).idToken,
+      }
+          : null,
     };
   }
 }

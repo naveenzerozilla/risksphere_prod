@@ -126,14 +126,12 @@ class _VendorListState extends State<UsersList> with TickerProviderStateMixin {
     final provider = context.read<SOVListProvider>();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      provider.page = 1;
-
       provider.fetchUserList(
         context,
         "",
-        1,
-        10,
         widget.status,
+        isRefresh: true,
+        pageSize: 10,
       );
     });
 
@@ -142,14 +140,12 @@ class _VendorListState extends State<UsersList> with TickerProviderStateMixin {
           _scrollController.position.maxScrollExtent - 200) {
         final provider = context.read<SOVListProvider>();
 
-        // ✅ Prevent multiple calls
-        if (!provider.isNextPageLoading && !provider.isLoading) {
+        if (!provider.isNextPageLoading && !provider.isLoading && provider.nextPageExists) {
           provider.fetchUserList(
             context,
             "",
-            provider.page + 1, // 👉 next page
-            10,
             widget.status,
+            pageSize: 10,
           );
         }
       }

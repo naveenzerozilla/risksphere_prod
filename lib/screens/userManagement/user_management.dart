@@ -2327,8 +2327,7 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                         child: CircularProgressIndicator(),
                                       ),
                                     );
-                                  } else if (companyProvider.page >=
-                                          companyProvider.totalPages &&
+                                  } else if (!companyProvider.nextPageExists &&
                                       companyProvider.companies.isNotEmpty) {
                                     // Display end of list message
                                     return Column(
@@ -2351,8 +2350,6 @@ class _UserManagementScreenState extends State<UserManagementScreen>
                                     );
                                   } else {
                                     // Trigger fetching the next page
-                                    companyProvider.page =
-                                        companyProvider.page + 1;
                                     companyProvider.getAllCompanies(
                                       context,
                                       _corporateSearchController.text,

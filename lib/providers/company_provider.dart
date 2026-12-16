@@ -77,25 +77,20 @@ class CompanyProvider with ChangeNotifier {
     });
   }
 
-  ///Pagination variables
- /* String? companyListPageToken;
-  String? companyListDirection;
-  bool companyListNextPageExists = true;*/
-
   /// Pagination variables
-  int _page = 1;
-  int get page => _page;
-  set page(int value) {
-    _page = value;
+  String? _pageToken;
+  String? get pageToken => _pageToken;
+  set pageToken(String? value) {
+    _pageToken = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
   }
 
-  int _totalPages = 1;
-  int get totalPages => _totalPages;
-  set totalPages(int value) {
-    _totalPages = value;
+  bool _nextPageExists = true;
+  bool get nextPageExists => _nextPageExists;
+  set nextPageExists(bool value) {
+    _nextPageExists = value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       notifyListeners();
     });
@@ -134,15 +129,16 @@ class CompanyProvider with ChangeNotifier {
       }) async {
     try {
       if (isSearch) {
-        _page = 1;
+        _pageToken = null;
+        _nextPageExists = true;
         _companies.clear();
       }
 
       // Prevent loading if already in progress or no more pages
-      if (isLoading || isNextPageLoading || _page > _totalPages) return _companies;
+      if (isLoading || isNextPageLoading || (!isSearch && !_nextPageExists)) return _companies;
 
       // Set loading state
-      if (_page == 1) {
+      if (_pageToken == null) {
         _companies.clear();
         isLoading = true;
       } else {
@@ -151,7 +147,8 @@ class CompanyProvider with ChangeNotifier {
 
       // Build query parameters
       String url = AppConstant.CORPORATE_MANAGEMENT_URL_NEW;
-      String additionalParams = "?page=$_page&pageSize=10";
+      String additionalParams = "?pageSize=10&direction=forward";
+      if (_pageToken != null) additionalParams += "&pageToken=$_pageToken";
       if (searchText.isNotEmpty) additionalParams += "&search=$searchText";
       if (companyTypeFilter.isNotEmpty) additionalParams += "&company_filter=$companyTypeFilter";
       if (role.isNotEmpty) additionalParams += "&role_filter=$role";
@@ -169,12 +166,8 @@ class CompanyProvider with ChangeNotifier {
       }
 
       // Update pagination
-      if (response.containsKey('totalRecords')) {
-        int totalRecords = response['totalRecords'];
-        _totalPages = (totalRecords / 10).ceil(); // Assuming pageSize is 10
-      } else {
-        _totalPages = 1; // Default to 1 if not provided
-      }
+      _pageToken = response['pageToken'];
+      _nextPageExists = response['nextPageExists'] ?? false;
 
       // Reset loading states
       isLoading = false;

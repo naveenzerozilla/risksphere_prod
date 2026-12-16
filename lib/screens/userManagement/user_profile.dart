@@ -6086,10 +6086,12 @@ String _providerLabel(String providerId) {
 }
 
 Future<void> sendPasswordResetViaRest(String email) async {
-  final apiKey = Env.get('FIREBASE_API_KEY');
+  final apiKey = Env.get('FIREBASE_API_KEY').isNotEmpty
+      ? Env.get('FIREBASE_API_KEY')
+      : "AIzaSyCznwn9dR43ZiR0pQakaToaqb8TyeDN8FE";
 
   final url = Uri.parse(
-    "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=$apiKey",
+    "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=AIzaSyCznwn9dR43ZiR0pQakaToaqb8TyeDN8FE",
   );
   final response = await http.post(
     url,

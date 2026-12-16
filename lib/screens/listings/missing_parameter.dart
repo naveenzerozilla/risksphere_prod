@@ -120,7 +120,6 @@ class _MissingParameterScreenState extends State<MissingParameterScreen>
       _accountQuery = query;
       print("Query set to: $_accountQuery");
       var provider = Provider.of<AccountListProvider>(context, listen: false);
-      provider.page = 1;
       await provider.fetchMissingParameterList(context, widget.sovId);
     });
   }

@@ -1,4 +1,5 @@
 import 'package:RiskSphere/main.dart';
+import 'package:RiskSphere/service/push_notification_service.dart';
 import 'package:country_pickers/country.dart';
 import 'package:country_pickers/country_picker_dropdown.dart';
 import 'package:country_pickers/utils/utils.dart';
@@ -497,21 +498,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                   final user = authNotifier.user;
                                   if (user != null) {
-                                    await user.reload();
-                                    final isVerified = user.emailVerified;
+                                    try {
+                                      await user.reload();
+                                      final isVerified = user.emailVerified;
 
-                                    if (isVerified) {
-                                      initFCM(user.uid).catchError((e) {
-                                        debugPrint('FCM init error: $e');
-                                      });
+                                      if (isVerified) {
+                                        PushNotificationService.initFCM(user.uid).catchError((e) {
+                                          debugPrint('FCM init error: $e');
+                                        });
 
-                                      TextInput.finishAutofillContext();
-                                      Navigator.pushReplacement(
-                                        context,
-                                        MaterialPageRoute(
-                                            builder: (context) =>
-                                                DashboardScreen()),
-                                      );
+                                        TextInput.finishAutofillContext();
+                                        if (context.mounted) {
+                                          Navigator.pushReplacement(
+                                            context,
+                                            MaterialPageRoute(
+                                                builder: (context) =>
+                                                    DashboardScreen()),
+                                          );
+                                        }
+                                      }
+                                    } catch (e) {
+                                      debugPrint('User reload error: $e');
                                     }
                                   } else {
                                     ScaffoldMessenger.of(context).showSnackBar(

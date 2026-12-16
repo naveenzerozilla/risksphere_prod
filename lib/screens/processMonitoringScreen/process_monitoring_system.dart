@@ -49,6 +49,7 @@ class _ProcessMonitoringScreenState extends State<ProcessMonitoringScreen> {
           },
         ),
         drawer: CustomDrawer(),
+        bottomNavigationBar: const CustomBottomNavBar(),
         body: Stack(
           children: [
             Positioned.fill(

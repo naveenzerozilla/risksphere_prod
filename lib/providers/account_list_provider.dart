@@ -75,7 +75,8 @@ class AccountListProvider extends ChangeNotifier {
   bool get isRefreshPending => locRecMetaData?['refresh_pending'] == true;
   bool isLoading = false;
   bool isNextPageLoading = false;
-  int page = 1;
+  String? pageToken;
+  bool nextPageExists = true;
   bool isUpdating = false;
 
   /// Tracks update-in-progress per locationId
@@ -419,16 +420,7 @@ class AccountListProvider extends ChangeNotifier {
     });
   }
 
-  int _totalPages = 1;
 
-  int get totalPages => _totalPages;
-
-  set totalPages(int value) {
-    _totalPages = value;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      notifyListeners();
-    });
-  }
 
   int accountHits = 0;
   List<Data> _missingParameterList = [];
@@ -663,12 +655,13 @@ class AccountListProvider extends ChangeNotifier {
   }
 
   Future<void> fetchAccountList(
-      BuildContext context, String searchQuery, int page, int pageSize) async {
-    if (isLoading || isNextPageLoading) return;
+      BuildContext context, String searchQuery, {bool isRefresh = false, int pageSize = 5}) async {
+    if (isLoading || isNextPageLoading || (!isRefresh && !nextPageExists)) return;
 
-    if (page == 1) {
+    if (isRefresh) {
+      pageToken = null;
+      nextPageExists = true;
       isLoading = true;
-      // accountList.clear();
     } else {
       isNextPageLoading = true;
     }
@@ -678,7 +671,10 @@ class AccountListProvider extends ChangeNotifier {
     try {
       final apiService = ApiService(AppConstant.GET_ACCOUNT_LIST);
 
-      var url = '?page=$page&pageSize=$pageSize';
+      var url = '?pageSize=$pageSize&direction=forward';
+      if (pageToken != null) {
+        url += '&pageToken=$pageToken';
+      }
       if (searchQuery.isNotEmpty) {
         url += '&search=$searchQuery';
       }
@@ -694,9 +690,10 @@ class AccountListProvider extends ChangeNotifier {
           model.settings!.companyGlobalConfiguration!.accountName.toString();
 
       accountHits = model.totalRecords ?? 0;
-      _totalPages = (accountHits / pageSize).ceil();
+      pageToken = response['pageToken'];
+      nextPageExists = response['nextPageExists'] ?? false;
 
-      if (page == 1) {
+      if (isRefresh) {
         _accountList = model.results ?? [];
       } else {
         _accountList.addAll(model.results ?? []);

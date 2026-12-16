@@ -279,10 +279,8 @@ class SharedPreferenceService {
           if (value.runtimeType == int) {
             if (value == 1) {
               prefs.setBool(key, true);
-              print('Claim $key set to true');
             } else {
               prefs.setBool(key, false);
-              print('Claim $key set to false');
             }
             break;
           }
@@ -378,15 +376,6 @@ class SharedPreferenceService {
     }
   }
 
-  // static Future<void> setScheduleInProgress(bool value) async {
-  //   final prefs = await SharedPreferences.getInstance();
-  //   await prefs.setString('schedule_in_progress', value.toString()); // Convert bool to String
-  // }
-  //
-  // static Future<String?> getScheduleInProgress() async {
-  //   final prefs = await SharedPreferences.getInstance();
-  //   return prefs.getString('schedule_in_progress'); // Now returns a String
-  // }
 
   static Future<void> setUpcomingScheduleEndTime(String? value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -502,6 +491,16 @@ class SharedPreferenceService {
     return prefs.getString(DEFAULT_MONITORING_SOV);
   }
 
+  static Future<void> setWildfireBasemap(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('wildfire.basemap', value);
+  }
+
+  static Future<String?> getWildfireBasemap() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('wildfire.basemap');
+  }
+
   static Future<void> setDefaultSUBAccountID(String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(DEFAULT_SUBACCOUNTID, value);
@@ -581,6 +580,16 @@ class SharedPreferenceService {
     return value;
   }
 
+  static Future<void> setAiAssistantTokens(String value) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ai_assistant_tokens', value);
+  }
+
+  static Future<String?> getAiAssistantTokens() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    return prefs.getString('ai_assistant_tokens');
+  }
+
   // Save Notification Subscription Status
   static Future<void> saveHasAnyPlan(bool hasanyplan) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -658,6 +667,23 @@ class SharedPreferenceService {
     //print('Retrieved hazard license with value $value');
     return value;
   }
+
+  static Future<void> setKineticast(String value) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString('fire_kineticast', value);
+    // print('Set hazard hub license to $value');
+  }
+
+  static Future<String?> getKineticast() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    String? value = prefs.getString('fire_kineticast');
+    //print('Retrieved hazard license with value $value');
+    return value;
+  }
+
+  static Future<void> setWildfire(String value) async => setKineticast(value);
+
+  static Future<String?> getWildfire() async => getKineticast();
 
   static Future<void> setEarthquake(String value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();

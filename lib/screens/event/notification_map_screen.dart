@@ -31,7 +31,7 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
   String? mapUrl;
   String? _currentMapUrl;
   Set<TileOverlay> _tileOverlays =
-      {}; // ✅ stored as field, never rebuilt in build()
+      {};
   String? selectedFilter;
   Map<String, int> impactCounts = {'High': 0, 'Medium': 0, 'Low': 0};
   bool _isExpanded = false;
@@ -198,7 +198,6 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
             tileOverlayId: const TileOverlayId('map'),
             tileProvider: CustomTileProvider1(baseUrl: url),
             fadeIn: false,
-            // ✅ false prevents ghost overlay on iOS
             transparency: 0.0,
             zIndex: 1,
           ),
@@ -206,33 +205,6 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
       });
     });
   }
-
-  // // ✅ Only call this when the URL actually changes — not on every rebuild
-  // void _buildTileOverlay(String? url) {
-  //   if (url == null || url.isEmpty) {
-  //     if (_tileOverlays.isNotEmpty) {
-  //       setState(() => _tileOverlays = {});
-  //     }
-  //     return;
-  //   }
-  //
-  //   // Same URL — don't recreate, overlay is already alive
-  //   if (url == _currentMapUrl) return;
-  //
-  //   _currentMapUrl = url;
-  //   setState(() {
-  //     _tileOverlays = {
-  //       TileOverlay(
-  //         tileOverlayId: const TileOverlayId('map'),
-  //         tileProvider: CustomTileProvider1(baseUrl: url),
-  //         fadeIn: true,
-  //         // smooth tile appearance
-  //         transparency: 0.0,
-  //         zIndex: 1,
-  //       ),
-  //     };
-  //   });
-  // }
 
   bool isMapView = true;
 
@@ -248,113 +220,141 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
       listen: false,
     );
 
-    final eventId = widget.notificationData['eventId'];
+    try {
+      final eventId = widget.notificationData['eventId']?.toString() ??
+          widget.notificationData['id']?.toString() ??
+          '';
 
-    print("EVENT ID 👉 $eventId");
+      print("EVENT ID 👉 $eventId");
 
-    setState(() => _isLoading = true);
-
-    await provider.fetchEventInfo(
-      eventId: eventId,
-    );
-
-    final result = provider.eventInfo;
-
-    if (result.isNotEmpty) {
-      final locations = result['locations_data'] as List<dynamic>? ?? [];
-
-      /// SET INITIAL MAP POSITION FROM FIRST LOCATION
-      if (locations.isNotEmpty) {
-        final firstLocation = locations.first;
-
-        _initialLat = (firstLocation['latitude'] ?? 20.5937).toDouble();
-
-        _initialLng = (firstLocation['longitude'] ?? 78.9629).toDouble();
-
-        _initialMapCenter = LatLng(
-          _initialLat,
-          _initialLng,
+      if (eventId.isNotEmpty) {
+        await provider.fetchEventInfo(
+          eventId: eventId,
         );
       }
 
-      String? fetchedMapUrl = result['map_url'];
+      final result = provider.eventInfo;
 
-      if (fetchedMapUrl == null || fetchedMapUrl.isEmpty) {
-        fetchedMapUrl = await provider.fetchMapUrl(
-          eventId,
-        );
-      }
+      if (result.isNotEmpty) {
+        final locations = result['locations_data'] as List<dynamic>? ?? [];
 
-      print("FINAL MAP URL 👉 $fetchedMapUrl");
+        /// SET INITIAL MAP POSITION FROM FIRST LOCATION
+        if (locations.isNotEmpty) {
+          final firstLocation = locations.first;
 
-      Set<Marker> markers = locations.map<Marker>((location) {
-        return Marker(
-          markerId: MarkerId(
-            location['location_id'],
-          ),
-          position: LatLng(
-            location['latitude'],
-            location['longitude'],
-          ),
-          // infoWindow: const InfoWindow.n
-          onTap: () {
-            _showLocationDetails(location);
-          },
-        );
-      }).toSet();
-      // Set<Marker> markers = locations.map<Marker>((location) {
-      //   return Marker(
-      //     markerId: MarkerId(
-      //       location['location_id'],
-      //     ),
-      //     position: LatLng(
-      //       location['latitude'],
-      //       location['longitude'],
-      //     ),
-      //     infoWindow: const InfoWindow(
-      //       title: '',
-      //     ),
-      //     onTap: () {
-      //       _showLocationDetails(location);
-      //     },
-      //   );
-      // }).toSet();
+          final lat = (firstLocation['latitude'] as num?)?.toDouble() ??
+              double.tryParse(firstLocation['latitude']?.toString() ?? '');
+          final lng = (firstLocation['longitude'] as num?)?.toDouble() ??
+              double.tryParse(firstLocation['longitude']?.toString() ?? '');
 
-      setState(() {
-        mapUrl = fetchedMapUrl;
-        locationsData = locations;
-        _markers = markers;
-        _allMarkers = markers;
-        _isLoading = false;
-      });
-
-      /// MOVE CAMERA TO FIRST LOCATION
-      if (_markers.isNotEmpty) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            try {
-              _mapController.animateCamera(
-                CameraUpdate.newLatLngZoom(
-                  _initialMapCenter,
-                  8,
-                ),
-              );
-            } catch (_) {}
+          if (lat != null && lng != null) {
+            _initialLat = lat;
+            _initialLng = lng;
+            _initialMapCenter = LatLng(_initialLat, _initialLng);
           }
+        }
+
+        String? fetchedMapUrl = result['map_url'];
+
+        if ((fetchedMapUrl == null || fetchedMapUrl.isEmpty) && eventId.isNotEmpty) {
+          fetchedMapUrl = await provider.fetchMapUrl(
+            eventId,
+          );
+        }
+
+        print("FINAL MAP URL 👉 $fetchedMapUrl");
+
+        Set<Marker> markers = {};
+        for (var location in locations) {
+          if (location is! Map) continue;
+          final lat = (location['latitude'] as num?)?.toDouble() ??
+              double.tryParse(location['latitude']?.toString() ?? '');
+          final lng = (location['longitude'] as num?)?.toDouble() ??
+              double.tryParse(location['longitude']?.toString() ?? '');
+          if (lat == null || lng == null) continue;
+
+          markers.add(
+            Marker(
+              markerId: MarkerId(
+                location['location_id']?.toString() ?? UniqueKey().toString(),
+              ),
+              position: LatLng(lat, lng),
+              onTap: () {
+                _showLocationDetails(Map<String, dynamic>.from(location));
+              },
+            ),
+          );
+        }
+
+        if (markers.isEmpty && _initialLat != 0.0 && _initialLng != 0.0) {
+          markers.add(
+            Marker(
+              markerId: MarkerId(eventId.isNotEmpty ? eventId : 'center_marker'),
+              position: LatLng(_initialLat, _initialLng),
+              infoWindow: InfoWindow(
+                title: widget.notificationData['title']?.toString() ?? 'Event Location',
+                snippet: widget.notificationData['hazardName']?.toString() ?? '',
+              ),
+            ),
+          );
+        }
+
+        setState(() {
+          mapUrl = fetchedMapUrl;
+          locationsData = locations;
+          _markers = markers;
+          _allMarkers = markers;
+          _isLoading = false;
+        });
+
+        /// MOVE CAMERA TO FIRST LOCATION
+        if (_markers.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              try {
+                _mapController.animateCamera(
+                  CameraUpdate.newLatLngZoom(
+                    _initialMapCenter,
+                    8,
+                  ),
+                );
+              } catch (_) {}
+            }
+          });
+        }
+
+        /// BUILD TILE OVERLAY
+        _buildTileOverlay(
+          fetchedMapUrl,
+        );
+      } else {
+        print("EVENT INFO EMPTY");
+
+        final fallbackMarkers = <Marker>{
+          if (_initialLat != 0.0 && _initialLng != 0.0)
+            Marker(
+              markerId: MarkerId(eventId.isNotEmpty ? eventId : 'center_marker'),
+              position: LatLng(_initialLat, _initialLng),
+              infoWindow: InfoWindow(
+                title: widget.notificationData['title']?.toString() ?? 'Event Location',
+                snippet: widget.notificationData['hazardName']?.toString() ?? '',
+              ),
+            ),
+        };
+
+        setState(() {
+          locationsData = [];
+          _markers = fallbackMarkers;
+          _allMarkers = fallbackMarkers;
+          _isLoading = false;
         });
       }
-
-      /// BUILD TILE OVERLAY
-      _buildTileOverlay(
-        fetchedMapUrl,
-      );
-    } else {
-      print("EVENT INFO EMPTY");
-
-      setState(() {
-        locationsData = [];
-        _isLoading = false;
-      });
+    } catch (e) {
+      debugPrint("Error in _fetchEventInfo: $e");
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -408,7 +408,6 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
                     },
                   ),
 
-                  /// MAP / TABLE TOGGLE
                   Container(
                     margin: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -509,14 +508,7 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
                                     mapType: MapType.normal,
                                     myLocationButtonEnabled: true,
                                     zoomControlsEnabled: true,
-                                    // ✅ ADD THIS — forces iOS to re-request tiles cleanly on zoom
-                                    onCameraMove: (_) {
-                                      if (_tileOverlays.isNotEmpty) {
-                                        final overlay = _tileOverlays.first;
-                                        _mapController.clearTileCache(
-                                            overlay.tileOverlayId);
-                                      }
-                                    },
+                                    onCameraMove: (_) {},
                                   ),
                                   // child: GoogleMap(
                                   //   onMapCreated: (controller) {
@@ -813,28 +805,7 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
     );
   }
 
-  String _formatDate(String ddmmyyhhmm) {
-    final day = ddmmyyhhmm.substring(0, 2);
-    final month = ddmmyyhhmm.substring(2, 4);
-    final year = '20${ddmmyyhhmm.substring(4, 6)}';
-    final hour = ddmmyyhhmm.substring(6, 8);
-    final minute = ddmmyyhhmm.substring(8, 10);
 
-    final parsedDate = DateTime.parse('$year-$month-$day $hour:$minute');
-    return DateFormat('MM/dd/yyyy HH:mm:ss').format(parsedDate);
-  }
-
-  String? _extractImpact(Map<String, dynamic> json) {
-    for (final entry in json.entries) {
-      if (entry.key == 'impact') {
-        return entry.value.toString();
-      } else if (entry.value is Map) {
-        final impact = _extractImpact(entry.value as Map<String, dynamic>);
-        if (impact != null) return impact;
-      }
-    }
-    return null;
-  }
 
   Widget _buildLegend() {
     return Container(
@@ -855,7 +826,6 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
           ),
           const SizedBox(height: 10),
 
-          // 🔥 EXACT WEB GRADIENT
           Container(
             height: 12,
             width: 180,
@@ -876,7 +846,7 @@ class _NotificationMapScreenState extends State<NotificationMapScreen> {
           const SizedBox(height: 6),
 
           Container(
-            width: 180, // 👈 SAME as gradient width
+            width: 180,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: const [

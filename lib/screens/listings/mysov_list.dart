@@ -139,10 +139,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<SOVListProvider>();
 
-      provider.page = 1;
-      provider.totalPages = 1;
-
-      provider.fetchSovList(context, _sovQuery, 1, 5, selectedSov);
+      provider.fetchSovList(context, _sovQuery, selectedSov, isRefresh: true, pageSize: 5);
     });
 
     _scrollController1.addListener(() {
@@ -153,11 +150,10 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
       if (_scrollController1.position.pixels >=
               _scrollController1.position.maxScrollExtent - 300 &&
           !provider.isNextPageLoading &&
-          provider.page < provider.totalPages) {
-        provider.page++;
+          provider.nextPageExists) {
 
         provider.fetchSovList(
-            context, _sovQuery, provider.page, 5, selectedSov);
+            context, _sovQuery, selectedSov, pageSize: 5);
       }
     });
   }
@@ -167,9 +163,6 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
   ) async {
     final provider = context.read<SOVListProvider>();
 
-    provider.page = 1;
-    provider.totalPages = 1;
-
     provider.sovList.clear();
 
     provider.notifyListeners();
@@ -177,9 +170,9 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
     await provider.fetchSovList(
       context,
       _sovQuery,
-      1,
-      5,
       status,
+      isRefresh: true,
+      pageSize: 5,
     );
   }
 
@@ -271,57 +264,58 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                       });
                     },
                   ),
-                  // floatingActionButton: Padding(
-                  //   padding: const EdgeInsets.only(bottom: 50),
-                  //   child: SafeArea(
-                  //     child: GestureDetector(
-                  //       onTap: () {
-                  //         showModalBottomSheet(
-                  //           context: context,
-                  //           isScrollControlled: true,
-                  //           useSafeArea: true,
-                  //           backgroundColor: Colors.transparent,
-                  //           builder: (_) => ChatbotBottomSheet(
-                  //             locationId: locationProfileProvider
-                  //                 .locationProfile?.finalAddress?.locationId
-                  //                 .toString(),
-                  //           ),
-                  //         );
-                  //       },
-                  //       child: Container(
-                  //         padding: const EdgeInsets.symmetric(
-                  //             horizontal: 10, vertical: 10),
-                  //         decoration: BoxDecoration(
-                  //           color: Colors.black87,
-                  //           borderRadius: BorderRadius.circular(25),
-                  //           boxShadow: const [
-                  //             BoxShadow(
-                  //               color: Colors.black26,
-                  //               blurRadius: 6,
-                  //             ),
-                  //           ],
-                  //         ),
-                  //         child: Row(
-                  //           mainAxisSize: MainAxisSize.min,
-                  //           children: [
-                  //             Text(
-                  //               "Need Help?",
-                  //               style: TextStyle(color: Colors.white),
-                  //             ),
-                  //             SizedBox(width: 8),
-                  //             CircleAvatar(
-                  //               radius: 16,
-                  //               backgroundColor: AppColors.primaryMain,
-                  //               child: Icon(Icons.smart_toy,
-                  //                   color: Colors.white, size: 18),
-                  //             ),
-                  //           ],
-                  //         ),
-                  //       ),
-                  //     ),
-                  //   ),
-                  // ),
+                  floatingActionButton: Padding(
+                    padding: const EdgeInsets.only(bottom: 50),
+                    child: SafeArea(
+                      child: GestureDetector(
+                        onTap: () {
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => ChatbotBottomSheet(
+                              locationId: locationProfileProvider
+                                  .locationProfile?.finalAddress?.locationId
+                                  .toString(),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(25),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "Need Help?",
+                                style: TextStyle(color: Colors.white),
+                              ),
+                              SizedBox(width: 8),
+                              CircleAvatar(
+                                radius: 16,
+                                backgroundColor: AppColors.primaryMain,
+                                child: Icon(Icons.smart_toy,
+                                    color: Colors.white, size: 18),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   drawer: CustomDrawer(),
+                  bottomNavigationBar: const CustomBottomNavBar(),
                   body: Stack(
                     children: [
                       Column(
@@ -393,14 +387,12 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
       setState(() => _sovQuery = query.trim());
 
       final provider = Provider.of<SOVListProvider>(context, listen: false);
-      provider.page = 1; // Reset to page 1 when searching
-
       await provider.fetchSovList(
         context,
         _sovQuery,
-        1,
-        5,
         selectedSov ?? "my",
+        isRefresh: true,
+        pageSize: 5,
       );
     });
   }
@@ -1433,7 +1425,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                     if (success) {
                       Navigator.pop(context);
                       await sovProvider.fetchSovList(
-                          context, "", 1, 5, selectedSov);
+                          context, "", selectedSov, isRefresh: true, pageSize: 5);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text("SOV deleted successfully"),
@@ -1503,7 +1495,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                     if (success) {
                       Navigator.pop(context);
                       await sovProvider.fetchSovList(
-                          context, "", 1, 5, selectedSov);
+                          context, "", selectedSov, isRefresh: true, pageSize: 5);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text("SOV duplicated successfully"),
@@ -1619,7 +1611,7 @@ class _MySovListState extends State<MySovList> with TickerProviderStateMixin {
                                           listen: false);
 
                                   await sovProvider.fetchSovList(
-                                      context, "", 1, 5, selectedSov);
+                                      context, "", selectedSov, isRefresh: true, pageSize: 5);
 
                                   /// STOP LOADER
                                   accountListProvider.isRenameLoading = false;

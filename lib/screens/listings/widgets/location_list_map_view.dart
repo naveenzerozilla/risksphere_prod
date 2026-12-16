@@ -24,6 +24,8 @@ import '../../../utils/common_headers.dart';
 import 'location_details_popup.dart';
 import 'package:google_maps_cluster_manager_2/google_maps_cluster_manager_2.dart'
     as cluster_manager;
+import 'package:webview_flutter/webview_flutter.dart';
+import '../../../utils/env.dart';
 
 class LocationListMapView extends StatefulWidget {
   final String accountId;
@@ -74,6 +76,9 @@ class _LocationListMapViewState extends State<LocationListMapView>
   bool _mapReady = false;
   bool _locationsLoaded = false;
   bool _firstAttachDone = false;
+  bool _isBackgroundLoading = false;
+  int _loadedCount = 0;
+  int _totalCount = 0;
 
   List<MyLocation> _allDatasetLocations = []; // full unfiltered list
   List<MyLocation> _filteredLocations = []; // filtered by subAccountId
@@ -120,19 +125,118 @@ class _LocationListMapViewState extends State<LocationListMapView>
     _initializeClusterManager();
     _fetchMainHazardLayers();
 
-    // Load dataset ID first, then download the dataset.
     _initialize();
   }
 
   Future<void> _initialize() async {
-    await getdata();
+    final provider =
+        Provider.of<MyLocationListProvider>(context, listen: false);
 
-    debugPrint("Dataset ID Loaded: $datasetID");
-
-    if (datasetID != null && datasetID!.isNotEmpty && datasetID != "1" && datasetID != "null") {
-      await loadDatasetLocations();
+    if (provider.fullLocationList.isNotEmpty) {
+      setState(() {
+        _allDatasetLocations = List.from(provider.fullLocationList);
+        _filteredLocations = List.from(provider.fullLocationList);
+        _locationsLoaded = true;
+        _loadedCount = _filteredLocations.length;
+        _totalCount =
+            provider.totalRecords > 0 ? provider.totalRecords : _loadedCount;
+      });
     } else {
-      debugPrint("Invalid Dataset ID: $datasetID");
+      setState(() {
+        _locationsLoaded = true;
+      });
+    }
+
+    setState(() {
+      _isBackgroundLoading = true;
+    });
+
+    await loadLocationsFromApi();
+
+    await getdata();
+    if (datasetID != null &&
+        datasetID!.isNotEmpty &&
+        datasetID != "1" &&
+        datasetID != "null" &&
+        _allDatasetLocations.isEmpty) {
+      await loadDatasetLocations();
+    }
+
+    if (mounted) {
+      setState(() {
+        _isBackgroundLoading = false;
+      });
+    }
+  }
+
+  Future<void> loadLocationsFromApi() async {
+    try {
+      final provider =
+          Provider.of<MyLocationListProvider>(context, listen: false);
+      int currentPage = 1;
+      const int pageSize = 10;
+      bool hasMore = true;
+
+      while (hasMore && mounted) {
+        await provider.fetchLocationListMapSov(
+          context,
+          "",
+          currentPage,
+          pageSize,
+          widget.accountId,
+          widget.subAccountId,
+          null,
+          null,
+          widget.sovId,
+        );
+
+        final newLocations = provider.fullLocationList;
+        if (newLocations.isEmpty) {
+          break;
+        }
+
+        if (!mounted) return;
+
+        final totalRecords = provider.totalRecords;
+        final totalPages = provider.totalPages;
+
+        setState(() {
+          _allDatasetLocations = List.from(newLocations);
+          _activeSubAccountFilter = widget.subAccountId;
+          _filteredLocations = List.from(newLocations);
+          _locationsLoaded = true;
+          _loadedCount = _filteredLocations.length;
+          _totalCount = totalRecords;
+        });
+
+        if (_mapReady && _filteredLocations.isNotEmpty) {
+          clusterManager.setItems(_filteredLocations);
+          clusterManager.updateMap();
+
+          if (!_firstAttachDone) {
+            _zoomToAllLocations();
+            _firstAttachDone = true;
+          }
+        }
+
+        debugPrint(
+            "Loaded page $currentPage/$totalPages. Total items: ${_filteredLocations.length}/$totalRecords");
+
+        if (currentPage >= totalPages || newLocations.length >= totalRecords) {
+          hasMore = false;
+        } else {
+          currentPage++;
+        }
+      }
+    } catch (e, stackTrace) {
+      debugPrint("loadLocationsFromApi error: $e");
+      debugPrint(stackTrace.toString());
+    } finally {
+      if (mounted) {
+        setState(() {
+          _locationsLoaded = true;
+        });
+      }
     }
   }
 
@@ -141,13 +245,19 @@ class _LocationListMapViewState extends State<LocationListMapView>
 
     String? datasetIdd = await SharedPreferenceService.getDefaultDatasetID();
     setState(() {
-      datasetID = (datasetIdd != null && datasetIdd != "null") ? datasetIdd : null;
+      datasetID =
+          (datasetIdd != null && datasetIdd != "null") ? datasetIdd : null;
     });
     print("DatasetId => $datasetID");
   }
 
   void _applySubAccountFilter() {
-    if (_activeSubAccountFilter == null || _activeSubAccountFilter!.isEmpty) {
+    final isAllSubAccounts = _activeSubAccountFilter == null ||
+        _activeSubAccountFilter!.isEmpty ||
+        _activeSubAccountFilter!.toLowerCase() == "all" ||
+        _activeSubAccountFilter == "0";
+
+    if (isAllSubAccounts) {
       _filteredLocations = List.from(_allDatasetLocations);
     } else {
       _filteredLocations = _allDatasetLocations
@@ -206,7 +316,8 @@ class _LocationListMapViewState extends State<LocationListMapView>
 
   Future<void> loadDatasetLocations() async {
     final projectId = Configuration.projectId;
-
+    print(
+        "https://mapsplatformdatasets.googleapis.com/download/v1/projects/$projectId/datasets/$datasetID:download?alt=media");
     final googleAccessToken = await getGoogleAccessToken();
 
     if (googleAccessToken == null || googleAccessToken.isEmpty) {
@@ -244,6 +355,9 @@ class _LocationListMapViewState extends State<LocationListMapView>
       final List<MyLocation> allLocations = [];
 
       final String selectedSubAccountId = widget.subAccountId;
+      final bool isAllSubAccounts = selectedSubAccountId.isEmpty ||
+          selectedSubAccountId.toLowerCase() == "all" ||
+          selectedSubAccountId == "0";
 
       for (final feature in features) {
         final geometry = feature['geometry'];
@@ -261,17 +375,23 @@ class _LocationListMapViewState extends State<LocationListMapView>
           continue;
         }
 
-        final locationId = props['location_id']?.toString() ?? '';
+        final locationId = props['location_id']?.toString() ??
+            props['locationId']?.toString() ??
+            '';
         final address = props['address']?.toString() ?? '';
         final city = props['city']?.toString() ?? '';
-        final overallScore = props['overall_score'] ?? 0;
-        final subAccountId = props['sub_account_id']?.toString() ?? '';
+        final overallScore = props['overall_score'] ?? props['score'] ?? 0;
+        final subAccountId = props['sub_account_id']?.toString() ??
+            props['subAccountId']?.toString() ??
+            '';
 
         debugPrint(
             "Dataset SubAccount: $subAccountId | Selected: $selectedSubAccountId");
 
-        // Filter based on selected Sub Account Id
-        if (selectedSubAccountId.isNotEmpty &&
+        // Filter based on selected Sub Account Id if specific
+        if (!isAllSubAccounts &&
+            selectedSubAccountId.isNotEmpty &&
+            subAccountId.isNotEmpty &&
             subAccountId != selectedSubAccountId) {
           continue;
         }
@@ -830,7 +950,6 @@ class _LocationListMapViewState extends State<LocationListMapView>
     setState(() => is3DView = !is3DView);
   }
 
-
   @override
   Widget build(BuildContext context) {
     var typography = CustomTypography(context);
@@ -872,283 +991,351 @@ class _LocationListMapViewState extends State<LocationListMapView>
         ),
 
         // if (_filteredLocations.isNotEmpty)
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                children: [
-                  GoogleMap(
-                    cloudMapId: Platform.isAndroid
-                        ? "df78fbd8e414bf264398784a"
-                        : "df78fbd8e414bf269a617fe7",
-                    initialCameraPosition: const CameraPosition(
-                      target: LatLng(20.5937, 78.9629),
-                      zoom: 9,
-                    ),
-                    zoomControlsEnabled: false,
-                    myLocationEnabled: true,
-                    markers: (!_isHeatmapOn && _showPins) ? _markers : {},
-                    mapType: _selectedTabIndex == 0
-                        ? _currentMapType
-                        : _currentMapType1,
-                    onMapCreated: (GoogleMapController controller) {
-                      mapController = controller;
-                      _mapReady = true;
-                      clusterManager.setMapId(controller.mapId);
-                      clusterManager.setItems(_filteredLocations);
-                      clusterManager.updateMap();
-                      Future.delayed(const Duration(seconds: 1), () {
-                        debugPrint(" Locations: ${_filteredLocations.length}");
-                        if (!mounted) return;
-                        if (_locationsLoaded && _filteredLocations.isNotEmpty) {
-                          clusterManager.setItems(_filteredLocations);
-                          if (!_firstAttachDone) {
-                            _moveCameraToLatLng(
-                                _filteredLocations.first.location);
-                            setState(() => _firstAttachDone = true);
-                          }
-                        }
-                      });
-                    },
-
-                    tileOverlays: _selectedTabIndex == 0
-                        ? {}
-                        : (_selectedHazard != null &&
-                                _tileProviders.containsKey(_selectedHazard) &&
-                                _mainHazardTileProvider != null &&
-                                selectedHazardId != null &&
-                                selectedVendor != null)
-                            ? {
-                                TileOverlay(
-                                  tileOverlayId:
-                                      TileOverlayId(selectedHazardId!),
-                                  tileProvider: _mainHazardTileProvider!,
-                                ),
-                                TileOverlay(
-                                  tileOverlayId:
-                                      TileOverlayId(_selectedHazard!),
-                                  tileProvider:
-                                      _tileProviders[_selectedHazard!]!,
-                                ),
-                              }
-                            : (_mainHazardTileProvider != null &&
-                                    selectedHazardId != null &&
-                                    selectedVendor != null)
-                                ? {
-                                    TileOverlay(
-                                      tileOverlayId:
-                                          TileOverlayId(selectedHazardId!),
-                                      tileProvider: _mainHazardTileProvider!,
-                                    ),
-                                  }
-                                : {},
-                    onCameraMove: (position) {
-                      _currentCenter = position.target;
-                      clusterManager.onCameraMove(position);
-                    },
-
-                    onCameraIdle: () {
-                      clusterManager.updateMap();
-                    },
-                    // onCameraIdle: clusterManager.updateMap,
+        Expanded(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                GoogleMap(
+                  cloudMapId: Platform.isAndroid
+                      ? "df78fbd8e414bf264398784a"
+                      : "df78fbd8e414bf269a617fe7",
+                  initialCameraPosition: const CameraPosition(
+                    target: LatLng(20.5937, 78.9629),
+                    zoom: 9,
                   ),
+                  zoomControlsEnabled: false,
+                  myLocationEnabled: true,
+                  markers: (!_isHeatmapOn && _showPins) ? _markers : {},
+                  mapType: _selectedTabIndex == 0
+                      ? _currentMapType
+                      : _currentMapType1,
+                  onMapCreated: (GoogleMapController controller) {
+                    mapController = controller;
+                    _mapReady = true;
+                    clusterManager.setMapId(controller.mapId);
+                    clusterManager.setItems(_filteredLocations);
+                    clusterManager.updateMap();
+                    Future.delayed(const Duration(seconds: 1), () {
+                      debugPrint(" Locations: ${_filteredLocations.length}");
+                      if (!mounted) return;
+                      if (_locationsLoaded && _filteredLocations.isNotEmpty) {
+                        clusterManager.setItems(_filteredLocations);
+                        if (!_firstAttachDone) {
+                          _moveCameraToLatLng(
+                              _filteredLocations.first.location);
+                          setState(() => _firstAttachDone = true);
+                        }
+                      }
+                    });
+                  },
 
-                  // 2D/3D toggle
+                  tileOverlays: _selectedTabIndex == 0
+                      ? {}
+                      : (_selectedHazard != null &&
+                              _tileProviders.containsKey(_selectedHazard) &&
+                              _mainHazardTileProvider != null &&
+                              selectedHazardId != null &&
+                              selectedVendor != null)
+                          ? {
+                              TileOverlay(
+                                tileOverlayId: TileOverlayId(selectedHazardId!),
+                                tileProvider: _mainHazardTileProvider!,
+                              ),
+                              TileOverlay(
+                                tileOverlayId: TileOverlayId(_selectedHazard!),
+                                tileProvider: _tileProviders[_selectedHazard!]!,
+                              ),
+                            }
+                          : (_mainHazardTileProvider != null &&
+                                  selectedHazardId != null &&
+                                  selectedVendor != null)
+                              ? {
+                                  TileOverlay(
+                                    tileOverlayId:
+                                        TileOverlayId(selectedHazardId!),
+                                    tileProvider: _mainHazardTileProvider!,
+                                  ),
+                                }
+                              : {},
+                  onCameraMove: (position) {
+                    _currentCenter = position.target;
+                    clusterManager.onCameraMove(position);
+                  },
+
+                  onCameraIdle: () {
+                    clusterManager.updateMap();
+                  },
+                  // onCameraIdle: clusterManager.updateMap,
+                ),
+
+                // Loading Overlay Indicator
+                if (_isBackgroundLoading)
                   Positioned(
-                    bottom: 70,
-                    right: 8,
-                    child: InkWell(
-                      onTap: _toggle2D3DView,
+                    top: 12,
+                    left: 16,
+                    right: 16,
+                    child: Center(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
+                            horizontal: 16, vertical: 8),
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
+                          color: Colors.black.withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: const [
                             BoxShadow(
-                                color: Colors.black.withOpacity(0.1),
-                                blurRadius: 6,
-                                offset: const Offset(0, 3))
+                              color: Colors.black26,
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
                           ],
                         ),
-                        child: Text(
-                          is3DView ? "3D" : "2D",
-                          style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                    AppColors.primaryMain),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              _totalCount > 0
+                                  ? "Loading locations... ($_loadedCount/$_totalCount)"
+                                  : "Loading locations...",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
 
-                  // Layer / hazard controls
-                  _selectedTabIndex == 1
-                      ? _buildHazardControls()
-                      : Positioned(
-                          bottom: 20,
-                          left: 10,
-                          child: Container(
-                            margin: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.brightness ==
-                                      Brightness.light
-                                  ? AppColors.paperElevation2Light
-                                  : AppColors.paperElevation2,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                    color: Colors.black.withOpacity(0.1),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 5))
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                FloatingActionButton.small(
-                                  elevation: 0,
-                                  backgroundColor: Theme.of(context)
-                                              .colorScheme
-                                              .brightness ==
-                                          Brightness.light
-                                      ? AppColors.paperElevation2Light
-                                      : AppColors.paperElevation2,
-                                  onPressed: () {
-                                    setState(() {
-                                      List<MapType> mapTypes = [
-                                        MapType.normal,
-                                        MapType.satellite,
-                                        MapType.terrain,
-                                        MapType.hybrid
-                                      ];
-                                      int currentIndex =
-                                          mapTypes.indexOf(_currentMapType);
-                                      _currentMapType = mapTypes[
-                                          (currentIndex + 1) % mapTypes.length];
-                                    });
-                                  },
-                                  child: Icon(Icons.layers,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface),
-                                  tooltip: 'Change Map Type',
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                            ),
+                // 2D/3D toggle
+                Positioned(
+                  bottom: 70,
+                  right: 8,
+                  child: InkWell(
+                    onTap: _toggle2D3DView,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: [
+                          BoxShadow(
+                              color: Colors.black.withOpacity(0.1),
+                              blurRadius: 6,
+                              offset: const Offset(0, 3))
+                        ],
+                      ),
+                      child: Text(
+                        is3DView ? "3D" : "2D",
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Layer / hazard controls
+                _selectedTabIndex == 1
+                    ? _buildHazardControls()
+                    : Positioned(
+                        bottom: 20,
+                        left: 10,
+                        child: Container(
+                          margin: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.brightness ==
+                                    Brightness.light
+                                ? AppColors.paperElevation2Light
+                                : AppColors.paperElevation2,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.black.withOpacity(0.1),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 5))
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FloatingActionButton.small(
+                                heroTag: null,
+                                elevation: 0,
+                                backgroundColor:
+                                    Theme.of(context).colorScheme.brightness ==
+                                            Brightness.light
+                                        ? AppColors.paperElevation2Light
+                                        : AppColors.paperElevation2,
+                                onPressed: () {
+                                  setState(() {
+                                    List<MapType> mapTypes = [
+                                      MapType.normal,
+                                      MapType.satellite,
+                                      MapType.terrain,
+                                      MapType.hybrid
+                                    ];
+                                    int currentIndex =
+                                        mapTypes.indexOf(_currentMapType);
+                                    _currentMapType = mapTypes[
+                                        (currentIndex + 1) % mapTypes.length];
+                                  });
+                                },
+                                child: Icon(Icons.layers,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface),
+                                tooltip: 'Change Map Type',
+                              ),
+                              const SizedBox(width: 8),
+                              FloatingActionButton.small(
+                                heroTag: null,
+                                elevation: 0,
+                                backgroundColor:
+                                    Theme.of(context).colorScheme.brightness ==
+                                            Brightness.light
+                                        ? AppColors.paperElevation2Light
+                                        : AppColors.paperElevation2,
+                                onPressed: () {
+                                  double targetLat = _currentCenter.latitude;
+                                  double targetLng = _currentCenter.longitude;
+
+                                  _showStreetViewDialog(
+                                      context, targetLat, targetLng);
+                                },
+                                child: Icon(Icons.streetview,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface),
+                                tooltip: 'Street View',
+                              ),
+                              const SizedBox(width: 8),
+                            ],
                           ),
                         ),
+                      ),
 
-                  // Heatmap toggle (tab 1)
-                  Positioned(
-                    top: 16,
-                    right: 10,
-                    child: _selectedTabIndex == 1
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.light
-                                  ? AppColors.paperElavation25Light
-                                  : AppColors.paperElavation25,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: MenuAnchor(
-                              builder: (context, controller, child) {
-                                return InkWell(
-                                  onTap: () async {
-                                    setState(() => _isLoading = true);
-                                    Future.delayed(const Duration(seconds: 5),
-                                        () {
-                                      if (mounted)
-                                        setState(() => _isLoading = false);
-                                    });
-                                  },
-                                  child: Container(
-                                    height: 31,
-                                    width: 34,
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      color: _isHeatmapOn
-                                          ? Colors.grey.withOpacity(0.8)
-                                          : Theme.of(context)
-                                              .colorScheme
-                                              .surface,
-                                    ),
-                                    child: _isLoading
-                                        ? const Center(
-                                            child: SizedBox(
-                                              height: 20,
-                                              width: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                valueColor:
-                                                    AlwaysStoppedAnimation<
-                                                        Color>(Colors.orange),
-                                              ),
-                                            ),
-                                          )
-                                        : SvgPicture.asset(
-                                            'assets/images/heatmap_icon.svg',
-                                            color: _isHeatmapOn
-                                                ? Colors.white
-                                                : Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurface,
-                                          ),
+                // Heatmap toggle (tab 1)
+                Positioned(
+                  top: 16,
+                  right: 10,
+                  child: _selectedTabIndex == 1
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color:
+                                Theme.of(context).brightness == Brightness.light
+                                    ? AppColors.paperElavation25Light
+                                    : AppColors.paperElavation25,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: MenuAnchor(
+                            builder: (context, controller, child) {
+                              return InkWell(
+                                onTap: () async {
+                                  setState(() => _isLoading = true);
+                                  Future.delayed(const Duration(seconds: 5),
+                                      () {
+                                    if (mounted)
+                                      setState(() => _isLoading = false);
+                                  });
+                                },
+                                child: Container(
+                                  height: 31,
+                                  width: 34,
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    color: _isHeatmapOn
+                                        ? Colors.grey.withOpacity(0.8)
+                                        : Theme.of(context).colorScheme.surface,
                                   ),
-                                );
-                              },
-                              menuChildren: !_isLoading &&
-                                      !Provider.of<MyLocationListProvider>(
-                                              context,
-                                              listen: false)
-                                          .isHeatMapGeneratingLive
-                                  ? [
-                                      MenuItemButton(
-                                        child: Text("Update Heatmap",
-                                            style: typography.InputLabel),
-                                        onPressed: () async =>
-                                            await _fetchHazardLayers(
-                                                regenerate: true),
-                                      ),
-                                      const Divider(height: 1, thickness: 1),
-                                      if (_isHeatmapOn)
-                                        MenuItemButton(
-                                          child: Text("Switch off Heatmap",
-                                              style: typography.InputLabel),
-                                          onPressed: _toggleHeatmap,
+                                  child: _isLoading
+                                      ? const Center(
+                                          child: SizedBox(
+                                            height: 20,
+                                            width: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              valueColor:
+                                                  AlwaysStoppedAnimation<Color>(
+                                                      Colors.orange),
+                                            ),
+                                          ),
+                                        )
+                                      : SvgPicture.asset(
+                                          'assets/images/heatmap_icon.svg',
+                                          color: _isHeatmapOn
+                                              ? Colors.white
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
                                         ),
-                                      if (_isHeatmapOn)
-                                        const Divider(height: 1, thickness: 1),
-                                      ..._reducers.map((reducer) {
-                                        return MenuItemButton(
-                                          child: Text(reducer,
-                                              style: typography.InputLabel),
-                                          onPressed: () {
-                                            if (!_isHeatmapOn) _toggleHeatmap();
-                                            _onReducerChanged(reducer);
-                                          },
-                                        );
-                                      }).toList(),
-                                    ]
-                                  : [],
-                            ),
-                          )
-                        : const SizedBox(),
-                  ),
-                ],
-              ),
+                                ),
+                              );
+                            },
+                            menuChildren: !_isLoading &&
+                                    !Provider.of<MyLocationListProvider>(
+                                            context,
+                                            listen: false)
+                                        .isHeatMapGeneratingLive
+                                ? [
+                                    MenuItemButton(
+                                      child: Text("Update Heatmap",
+                                          style: typography.InputLabel),
+                                      onPressed: () async =>
+                                          await _fetchHazardLayers(
+                                              regenerate: true),
+                                    ),
+                                    const Divider(height: 1, thickness: 1),
+                                    if (_isHeatmapOn)
+                                      MenuItemButton(
+                                        child: Text("Switch off Heatmap",
+                                            style: typography.InputLabel),
+                                        onPressed: _toggleHeatmap,
+                                      ),
+                                    if (_isHeatmapOn)
+                                      const Divider(height: 1, thickness: 1),
+                                    ..._reducers.map((reducer) {
+                                      return MenuItemButton(
+                                        child: Text(reducer,
+                                            style: typography.InputLabel),
+                                        onPressed: () {
+                                          if (!_isHeatmapOn) _toggleHeatmap();
+                                          _onReducerChanged(reducer);
+                                        },
+                                      );
+                                    }).toList(),
+                                  ]
+                                : [],
+                          ),
+                        )
+                      : const SizedBox(),
+                ),
+              ],
             ),
           ),
+        ),
 
         const SizedBox(height: 8),
 
@@ -1485,6 +1672,68 @@ class _LocationListMapViewState extends State<LocationListMapView>
     debugPrint("Hazards : ${hazards.keys.toList()}");
 
     return hazards;
+  }
+
+  void _showStreetViewDialog(BuildContext context, double lat, double lng) {
+    final apiKey = Env.get('GOOGLE_MAPS_API_KEY')
+        .trim()
+        .replaceAll("'", "")
+        .replaceAll('"', "");
+
+    final String html = '''
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+          <style>
+            body, html { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; }
+            iframe { border: none; width: 100%; height: 100%; }
+          </style>
+        </head>
+        <body>
+          <iframe
+            src="https://www.google.com/maps/embed/v1/streetview?key=$apiKey&location=$lat,$lng"
+            allowfullscreen>
+          </iframe>
+        </body>
+      </html>
+    ''';
+
+    final WebViewController controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..loadHtmlString(html);
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.7,
+              width: MediaQuery.of(context).size.width,
+              child: Stack(
+                children: [
+                  WebViewWidget(controller: controller),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: IconButton(
+                      icon: const Icon(Icons.close,
+                          color: Colors.black, size: 30),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override

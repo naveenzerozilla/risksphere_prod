@@ -93,7 +93,7 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
           Provider.of<SubAccountListProvider>(context, listen: false);
       provider.page = 1;
       await provider.fetchSubAccountList(
-          context, widget.accountId, _subAccountQuery, provider.page, 6);
+          context, widget.accountId, _subAccountQuery, provider.page, 10);
     });
   }
 
@@ -133,20 +133,15 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
 
     Future.microtask(() => _getData());
 
-    // Delay until after first frame for Provider + TabController
+    // Initialize TabController synchronously
+    final userProfileProvider = Provider.of<UserProfileProvider>(context, listen: false);
+    final trialStatus = userProfileProvider.trialInfo['status'] ?? '';
+    int tabCount = trialStatus.isEmpty ? 2 : 2;
+    _scrollController = ScrollController();
+    _tabController = TabController(length: tabCount, vsync: this);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkFirstTime();
-
-      final userProfileProvider =
-          Provider.of<UserProfileProvider>(context, listen: false);
-
-      final trialStatus = userProfileProvider.trialInfo['status'] ?? '';
-      int tabCount = trialStatus.isEmpty ? 2 : 2;
-      _scrollController = ScrollController();
-      // 🟢 Create TabController ONLY after UI is mounted
-      _tabController = TabController(length: tabCount, vsync: this);
-
-      if (mounted) setState(() {});
     });
   }
 
@@ -181,7 +176,7 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<SubAccountListProvider>(context, listen: false).page = 1;
       Provider.of<SubAccountListProvider>(context, listen: false)
-          .fetchSubAccountList(context, widget.accountId, "", 1, 3);
+          .fetchSubAccountList(context, widget.accountId, "", 1, 10);
     });
     setState(() {
       _selectedScreen = Screens.accountList;
@@ -1275,7 +1270,7 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
                                                               widget.accountId,
                                                               _subAccountQuery,
                                                               1,
-                                                              3,
+                                                              10,
                                                             );
 
                                                             // 3️⃣ Close dialog after everything completes
@@ -1424,7 +1419,7 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
                                                                               .accountId,
                                                                           _subAccountQuery,
                                                                           1,
-                                                                          6,
+                                                                          10,
                                                                         );
                                                                       }
 
@@ -2302,7 +2297,7 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
                   widget.accountId,
                   _subAccountQuery,
                   1, // Reset to the first page
-                  6, // Page size
+                  10, // Page size
                   // isRefresh: true, // Optional flag for refresh
                 );
               },
@@ -2338,13 +2333,12 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
                                     child: CircularProgressIndicator(),
                                   ),
                                 );
-                              } else if (subAccountListProvider.page >=
-                                      subAccountListProvider.totalPages &&
+                              } else if (!subAccountListProvider.nextPageExists &&
                                   subAccountListProvider
                                       .subAccountList.isNotEmpty) {
-                             return Column(
+                                return Column(
                                   children: [
-                                   _buildSubAccountCard(
+                                    _buildSubAccountCard(
                                         index, subAccountListProvider),
                                     Padding(
                                       padding: const EdgeInsets.all(8.0),
@@ -2359,22 +2353,20 @@ class _SubAccountListScreenState extends State<SubAccountListScreen>
                                   ],
                                 );
                               } else {
-                                // Trigger fetching the next page
-                                subAccountListProvider.page =
-                                    subAccountListProvider.page + 1;
-                                print(
-                                    "Fetching page ${subAccountListProvider.page}");
-                                print(
-                                    "Query: $_subAccountQuery, Page: ${subAccountListProvider.page}");
-                                subAccountListProvider.fetchSubAccountList(
-                                  context,
-                                  widget.accountId,
-                                  _subAccountQuery,
-                                  // Pass the search query if any
-                                  subAccountListProvider.page,
-                                  3, // Page size
-                                );
-                                return SizedBox();
+                                // Trigger fetching the next page using cursor-based pagination
+                                if (!subAccountListProvider.isNextPageLoading) {
+                                  subAccountListProvider.page =
+                                      subAccountListProvider.page + 1;
+                                  subAccountListProvider.fetchSubAccountList(
+                                    context,
+                                    widget.accountId,
+                                    _subAccountQuery,
+                                    subAccountListProvider.page,
+                                    10, // Page size
+                                  );
+                                }
+                                return _buildSubAccountCard(
+                                    index, subAccountListProvider);
                               }
                             }
 
